@@ -18,6 +18,9 @@ on:
       - PowerShell SQLite ODBC container
       - Rust container
       - SSH server container
+      - Combined tools container
+      - ReactOS tools container
+      - Wine tools container
     types: [completed]
     branches: [main]
   workflow_dispatch:

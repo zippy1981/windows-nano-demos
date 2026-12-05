@@ -60,6 +60,8 @@ SOURCES: dict[str, tuple[str, str, str]] = {
     "OPENSSH_VERSION": ("github", "PowerShell/Win32-OpenSSH", ""),
     "STACKABLE_ODBC_VERSION": ("github", "stackabletech/stackable-odbc-sqlite", ""),
     "FAR_VERSION": ("far", "", "stable build; set FAR_BUILD and FAR_DATE as shown"),
+    "VIM_VERSION": ("github", "vim/vim-win32-installer", "also update VIM_DIR when the minor version changes"),
+    "NEOVIM_VERSION": ("github", "neovim/neovim", ""),
 }
 
 Fetch = Callable[[str, dict[str, str]], bytes]

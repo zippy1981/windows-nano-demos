@@ -4,7 +4,7 @@ Small cgo smoke test for a windows-nano-go image that has a C toolchain (see pla
 It checks CGO_ENABLED=1 and that CC runs, then builds and runs a Go program that calls a C function through import "C".
 The program prints a value computed in C, so a build that silently fell back to pure Go cannot pass.
 .EXAMPLE
-./nano-server/nano-server-go/smoke-test-cgo.ps1 -Image windows-nano-go:1.27.3-cgo-2025
+./nano-server/nano-server-go/smoke-test-cgo.ps1 -Image windows-nano-go:1.27.5-cgo-2025
 #>
 [CmdletBinding()]
 param(

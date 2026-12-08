@@ -2,7 +2,7 @@
 
 A Windows nanoserver container for Go development. It contains:
 
-- [Go](https://go.dev/) for windows-amd64: 1.27.3 by default, or any version through `GO_VERSION`. `CGO_ENABLED=0` by default because there is no C compiler on nanoserver (see [cgo](#cgo) to build one that has), and `GOTOOLCHAIN=local`, so `go` never downloads a different toolchain behind your back.
+- [Go](https://go.dev/) for windows-amd64: 1.27.5 by default, or any version through `GO_VERSION`. `CGO_ENABLED=0` by default because there is no C compiler on nanoserver (see [cgo](#cgo) to build one that has), and `GOTOOLCHAIN=local`, so `go` never downloads a different toolchain behind your back.
 - [MinGit](https://github.com/git-for-windows/git/releases) 2.56.0 so `go get` and modules hosted in git repositories work
 - The [micro](https://micro-editor.github.io/) text editor
 
@@ -38,16 +38,16 @@ build.cmd
 
 ### Go version
 
-`GO_VERSION` picks the Go toolchain, for example `set GO_VERSION=1.25.14` before `build.cmd`. `build.cmd` then also tags the image `windows-nano-go:<go version>-<windows version>`.
+`GO_VERSION` picks the Go toolchain, for example `set GO_VERSION=1.26.12` before `build.cmd`. `build.cmd` then also tags the image `windows-nano-go:<go version>-<windows version>`.
 
-CI builds the latest patch of the three newest Go releases, currently 1.27.3, 1.26.10 and 1.25.14, on each of the three Windows versions: nine images. Each is published on Docker Hub with its Go version as a tag prefix (ADR 0005):
+CI builds the latest patch of the two Go releases that Go still supports, currently 1.27.5 and 1.26.12, on each of the three Windows versions, plus a cgo variant of 1.27.5 on each: nine images. Each is published on Docker Hub with its Go version as a tag prefix (ADR 0005):
 
 | Tag | What it is |
 | --- | --- |
-| `zippy1981/windows-nano-go:2025` | The newest Go (1.27.3) on ltsc2025. It moves when Go or the base image changes. |
-| `zippy1981/windows-nano-go:1.26.10-2025` | Go 1.26.10 on ltsc2025. |
-| `zippy1981/windows-nano-go:1.26.10-2025-<os-build>` and `:1.26.10-2025-YYYY-MM` | The same, pinned to a base image build or a month. |
-| `zippy1981/windows-nano-go:1.26.10-2025-<os-build>-<sha7>` | Immutable. |
+| `zippy1981/windows-nano-go:2025` | The newest Go (1.27.5) on ltsc2025. It moves when Go or the base image changes. |
+| `zippy1981/windows-nano-go:1.26.12-2025` | Go 1.26.12 on ltsc2025. |
+| `zippy1981/windows-nano-go:1.26.12-2025-<os-build>` and `:1.26.12-2025-YYYY-MM` | The same, pinned to a base image build or a month. |
+| `zippy1981/windows-nano-go:1.26.12-2025-<os-build>-<sha7>` | Immutable. |
 
 The same pattern applies to `2019` and `2022`. Every one compiles and runs a hello world module with its own Go. The algernon build in `smoke-test.ps1` needs the Go version from algernon's `go.mod` (1.27.3 for v1.17.12), so images with an older Go skip it and print why.
 
@@ -67,7 +67,7 @@ It tags the image `windows-nano-go:<go version>-cgo-<windows version>` (or `wind
 - The Dockerfile deletes the unusable i686, aarch64, armv7 and arm64ec toolchains, and lldb, clangd, clang-tidy and Python, in the same step as the extraction.
 - The first `import "C"` build is slow because Go compiles its `runtime/cgo` with clang.
 - Licences: llvm-mingw is LLVM (Apache-2.0 with LLVM exceptions) and mingw-w64 (permissive ZPL, public domain and BSD-style licences). Programs you build with it carry no GPL terms.
-- CI builds and tests this variant for the newest Go on all three Windows versions. `smoke-test.ps1` sees `CGO_ENABLED=1` and also runs `smoke-test-cgo.ps1` (a C function called from Go) and `smoke-test-cgo-sqlcmd.ps1` (builds [go-sqlcmd](https://github.com/microsoft/go-sqlcmd) with cgo). On the plain image it checks that a cgo build fails. It is published as `zippy1981/windows-nano-go:1.27.3-cgo-<windows version>` (with the other ADR 0005 tags under the same prefix), and the image refresh rebuilds it with the plain images. See [ADR 0013](../../docs/adr/0013-the-go-image-has-a-cgo-variant-using-llvm-mingw.md).
+- CI builds and tests this variant for the newest Go on all three Windows versions. `smoke-test.ps1` sees `CGO_ENABLED=1` and also runs `smoke-test-cgo.ps1` (a C function called from Go) and `smoke-test-cgo-sqlcmd.ps1` (builds [go-sqlcmd](https://github.com/microsoft/go-sqlcmd) with cgo). On the plain image it checks that a cgo build fails. It is published as `zippy1981/windows-nano-go:1.27.5-cgo-<windows version>` (with the other ADR 0005 tags under the same prefix), and the image refresh rebuilds it with the plain images. See [ADR 0013](../../docs/adr/0013-the-go-image-has-a-cgo-variant-using-llvm-mingw.md).
 
 ### Memory
 

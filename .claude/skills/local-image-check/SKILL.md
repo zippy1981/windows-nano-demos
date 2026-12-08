@@ -7,7 +7,7 @@ description: Build one image on this host the way CI does (same base image and b
 
 ```pwsh
 uv run python scripts/local_image_check.py nano-server/nano-server-php                   # Windows 2025
-uv run python scripts/local_image_check.py nano-server/nano-server-go --variant go1.27.3-cgo --version 2022
+uv run python scripts/local_image_check.py nano-server/nano-server-go --variant go1.27.5-cgo --version 2022
 ```
 
 Builds take minutes, so run it in the background (`run_in_background`) and wait for the notification. Don't poll. Build one Windows version at a time, not several in parallel.

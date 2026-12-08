@@ -18,7 +18,7 @@ The file starts with a comment block, before the first `ARG`:
 # (optional) Anything a builder must know first, such as a base-image exception for one Windows version.
 #
 # Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-go):
-#   docker build --memory 4g --build-arg WINDOWS_VERSION=2022 --build-arg GO_VERSION=1.26.10 -t windows-nano-go:2022 .
+#   docker build --memory 4g --build-arg WINDOWS_VERSION=2022 --build-arg GO_VERSION=1.26.12 -t windows-nano-go:2022 .
 # Each build argument is described where it is declared below.
 ```
 

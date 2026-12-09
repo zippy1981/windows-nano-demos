@@ -17,6 +17,7 @@ on:
       - PowerShell container
       - PowerShell SQLite ODBC container
       - Rust container
+      - Pandoc container
       - SSH server container
     types: [completed]
     branches: [main]

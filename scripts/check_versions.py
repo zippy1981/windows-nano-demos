@@ -24,7 +24,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IMAGE_ROOTS = ("nano-server", "server-core")
 # WINDOWS_VERSION is the base image (image-refresh.yml); PHP_VS_VERSION is the toolset the PHP row's note names
-IGNORED_PINS = {"WINDOWS_VERSION", "PHP_VS_VERSION"}
+# ANTIWORD_VERSION has no upstream releases to check (0.37 dates from 2005)
+IGNORED_PINS = {"WINDOWS_VERSION", "PHP_VS_VERSION", "ANTIWORD_VERSION"}
 PIN = re.compile(r"\b(?P<name>[A-Z][A-Z0-9_]*_VERSION)=(?P<value>\"[^\"]*\"|[^\s\"\\]+)")
 
 # Pin name -> (kind, argument, note). The kinds are the fetchers in latest().

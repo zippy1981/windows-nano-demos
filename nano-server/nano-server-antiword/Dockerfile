@@ -1,0 +1,75 @@
+# windows-nano-antiword: antiword 0.37, the Microsoft Word .doc to text converter, on Nano Server.
+# Docker Hub categories: developer-tools
+#
+# antiword has no maintained Windows build, so a Server Core stage compiles it from the pinned source with llvm-mingw
+# (static, no extra DLLs). The final image is nanoserver-base plus antiword.exe and its mapping files in C:\antiword.
+#
+# Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-antiword):
+#   docker build --memory 4g --build-arg WINDOWS_VERSION=2022 -t windows-nano-antiword:2022 .
+# Each build argument is described where it is declared below.
+
+# Windows Server LTSC version to build for: 2019, 2022 or 2025 (the default). Set with --build-arg WINDOWS_VERSION=2022.
+ARG WINDOWS_VERSION=2025
+# The image the final stage is built on. Defaults to nanoserver-base for WINDOWS_VERSION (ADR 0017); CI pins it to a digest.
+# Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
+ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
+
+# Build stage: compile antiword on Server Core.
+FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64 AS build
+SHELL ["cmd", "/S", "/C"]
+
+# The antiword release to build. Debian keeps the original upstream tarball (winfield.demon.nl is often down).
+# Set with --build-arg ANTIWORD_VERSION=0.37 (the SHA-256 below is for 0.37 only).
+ARG ANTIWORD_VERSION=0.37
+# SHA-256 of antiword_${ANTIWORD_VERSION}.orig.tar.gz. The build fails if the download differs.
+# Set with --build-arg ANTIWORD_SHA256=<hash> when changing ANTIWORD_VERSION.
+ARG ANTIWORD_SHA256=4415e79d9f4c8d282a1cffbdaffe7ec0178982b9608e79bfd18561234a43e0cc
+# The llvm-mingw release (a date) used as the C compiler, from github.com/mstorsjo/llvm-mingw/releases.
+# Set with --build-arg LLVM_MINGW_VERSION=20261104 (the SHA-256 below is for that release only).
+ARG LLVM_MINGW_VERSION=20261104
+# SHA-256 of llvm-mingw-${LLVM_MINGW_VERSION}-ucrt-x86_64.zip. The build fails if the download differs.
+# Set with --build-arg LLVM_MINGW_SHA256=<hash> when changing LLVM_MINGW_VERSION.
+ARG LLVM_MINGW_SHA256=552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f
+
+# The C files that make up the Windows (Cygwin/MinGW) build of antiword, from Makefile.cygming.
+ENV ANTIWORD_SOURCES="main_u.c asc85enc.c blocklist.c chartrans.c datalist.c depot.c dib2eps.c doclist.c fail.c finddata.c findtext.c fmt_text.c fontlist.c fonts.c fonts_u.c hdrftrlist.c imgexam.c imgtrans.c jpeg2eps.c listlist.c misc.c notes.c options.c out2window.c output.c pdf.c pictlist.c png2eps.c postscript.c prop0.c prop2.c prop6.c prop8.c properties.c propmod.c rowlist.c sectlist.c stylelist.c stylesheet.c summary.c tabstop.c text.c unix.c utf8.c word2text.c worddos.c wordlib.c wordmac.c wordole.c wordwin.c xmalloc.c xml.c"
+
+# Download the compiler and the source to files (never pipe into tar), check their SHA-256, then extract.
+RUN curl -fLo C:\llvm-mingw.zip https://github.com/mstorsjo/llvm-mingw/releases/download/%LLVM_MINGW_VERSION%/llvm-mingw-%LLVM_MINGW_VERSION%-ucrt-x86_64.zip && \
+    curl -fLo C:\antiword.tar.gz http://deb.debian.org/debian/pool/main/a/antiword/antiword_%ANTIWORD_VERSION%.orig.tar.gz && \
+    powershell -NoProfile -Command "if ((Get-FileHash C:\llvm-mingw.zip).Hash -ne $env:LLVM_MINGW_SHA256) { throw 'llvm-mingw has the wrong SHA-256' }; if ((Get-FileHash C:\antiword.tar.gz).Hash -ne $env:ANTIWORD_SHA256) { throw 'antiword has the wrong SHA-256' }" && \
+    tar -xf C:\llvm-mingw.zip -C C:\ && \
+    ren C:\llvm-mingw-%LLVM_MINGW_VERSION%-ucrt-x86_64 llvm-mingw && \
+    tar -xf C:\antiword.tar.gz -C C:\ && \
+    ren C:\antiword-%ANTIWORD_VERSION% antiword-src
+
+# Compile statically. -D__CYGMING__ selects the Windows paths in antiword.h: resources are read from C:\antiword
+# (or ANTIWORDHOME). Then lay out C:\antiword\antiword.exe and the mapping files the way Makefile.cygming's global_install does.
+WORKDIR C:/antiword-src
+RUN copy Unix-only\fontinfo.h . && \
+    C:\llvm-mingw\bin\clang.exe -O2 -D__CYGMING__ -DNDEBUG -static %ANTIWORD_SOURCES% -o antiword.exe && \
+    mkdir C:\antiword && \
+    copy antiword.exe C:\antiword && \
+    copy Resources\*.txt C:\antiword && \
+    copy Resources\fontnames C:\antiword && \
+    copy Docs\COPYING C:\antiword && \
+    C:\antiword\antiword.exe
+
+# Final stage: nanoserver-base plus the compiled antiword.
+FROM ${BASE_IMAGE}
+
+# Where antiword.exe and its mapping files live. This is also the folder antiword looks in when ANTIWORDHOME is not set.
+ENV ANTIWORD_DIR="C:\\antiword"
+COPY --from=build C:/antiword C:/antiword
+
+# Add the install folder to the user PATH. Nano Server 2019 needs the HKCU\Environment key
+# to exist before setx can write to it; 2022 and later create it on demand.
+RUN reg query HKCU\Environment 2> NUL || reg add HKCU\Environment /v PATH
+RUN setx PATH "%ANTIWORD_DIR%"
+
+# The container has two users, ContainerAdministrator and ContainerUser.
+# They don't show up in the Net User command, but they have profile directories with registry hives.
+WORKDIR C:/users/containeruser
+
+# Set the entry point and default command
+ENTRYPOINT ["cmd", "/S", "/C"]

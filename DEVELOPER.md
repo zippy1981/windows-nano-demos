@@ -34,6 +34,8 @@ List `C:\Windows\System32` in both base images for the same Windows version and 
 
 Use a Server Core stage only for this, for running an MSI or installer, or for something proven not to work on Nano Server. Build and fetch stages that only download, hash-check or unzip default to `zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh`, which has pwsh, curl, bsdtar and jq and saves a 5.6 GB pull. A Server Core stage in a `nano-server` image needs a `Server Core needed: <reason>` comment directly above its `FROM`; `tests/test_servercore_stages.py` enforces it (ADR 0017).
 
+Nano Server can't run 32-bit executables (no WoW64). A tool that exits with `0xC0000135` may be i386 rather than missing a DLL, so check its PE machine type (`0x14C` is 32-bit) before blaming DLLs. `7zr.exe` is 32-bit; the 64-bit `7za.exe` from the 7-Zip extra package runs, and the base's bsdtar unpacks that .7z.
+
 If only a few DLLs are missing, take them from a Server Core stage of the **same Windows version** and `COPY --from=` them into the Nano Server image. Never copy them from the build host. CI runs inside a container that can't see the host's files, and the host's DLLs belong to a different Windows build. Build stages are covered in [Microsoft's container base image docs](https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-base-images). The final image is still Nano Server.
 
 This works when the missing DLLs are self-contained. It fails when they pull in more and more of the desktop: each copied DLL needs others, and eventually `0xC0000139` shows that a core Nano Server DLL is smaller than the Server Core one the copied DLLs expect.

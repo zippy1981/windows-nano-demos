@@ -14,30 +14,28 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# Server Core needed: 7-Zip unpacks the downloads, and 7zr.exe exits with 0xC0000135 (STATUS_DLL_NOT_FOUND) on Nano Server,
-# including the -pwsh base (tried 2026-12, ltsc2025). The stage also has Windows PowerShell for the checks. Helix needs
+# Downloads are checked and unpacked in a throwaway stage on the PowerShell nanoserver base. Helix needs
 # vcruntime140.dll and vcruntime140_1.dll, which the base image ships in System32.
-FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION} AS fetch
-SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
-# Docker passes each RUN to powershell -Command, and Windows argument parsing strips double quotes, so strings with
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+USER ContainerAdministrator
+SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+# Docker passes each RUN to pwsh -Command, and Windows argument parsing strips double quotes, so strings with
 # spaces use single quotes and + rather than "...".
-# 7-Zip unpacks the downloads. The nano zip uses Deflate64, which Windows PowerShell's Expand-Archive can't decompress
-# and tar.exe silently writes as zero bytes. 7zr.exe only reads .7z, so it unpacks the "extra" package that holds 7za.exe.
-# The published base's bsdtar is vanilla libarchive 3.8.11, which can't read Deflate64 either:
-# https://github.com/zippy1981/windows-nano-baseimages/issues/7
-# A fix is merged upstream (zippy1981/windows-nano-baseimages#21) but is not in a published base
-# image yet, so 7-Zip stays for now. Drop it only once a base with that fix is on Docker Hub.
+# 7-Zip unpacks the downloads. The nano zip uses Deflate64, which PowerShell's Expand-Archive can't decompress and the
+# base's bsdtar (vanilla libarchive 3.8.11) writes as zero bytes: https://github.com/zippy1981/windows-nano-baseimages/issues/7
+# (a fix is merged in #21 but not in a published base). bsdtar does read the .7z "extra" package, which holds the
+# 64-bit 7za.exe. 7zr.exe is not used: it is a 32-bit program and Nano Server has no WoW64, so it can't start.
+# Drop 7-Zip once a base with the Deflate64 fix is on Docker Hub.
 ENV SEVENZIP_VERSION=26.06 \
-    SEVENZR_SHA256=E80DB2DAD715A6C5ADABE292D31ED54E11F4E9B99CA349827B50573B175891BC \
     SEVENZIP_EXTRA_SHA256=396C180F12D2247C24B0B1FCD482C6FC2A2700F61211FFEDE1061DD971F5E104
 RUN $base = 'https://github.com/ip7z/7zip/releases/download/' + ${env:SEVENZIP_VERSION}; \
     $extra = '7z' + (${env:SEVENZIP_VERSION} -replace '[.]', '') + '-extra.7z'; \
-    curl.exe -fsSLo C:\7zr.exe ($base + '/7zr.exe'); if ($LASTEXITCODE) { throw ('7zr.exe download failed: ' + $LASTEXITCODE) }; \
     curl.exe -fsSLo C:\7z-extra.7z ($base + '/' + $extra); if ($LASTEXITCODE) { throw ($extra + ' download failed: ' + $LASTEXITCODE) }; \
-    if ((Get-FileHash C:\7zr.exe).Hash -ne ${env:SEVENZR_SHA256}) { throw '7zr.exe has the wrong SHA-256' }; \
     if ((Get-FileHash C:\7z-extra.7z).Hash -ne ${env:SEVENZIP_EXTRA_SHA256}) { throw ($extra + ' has the wrong SHA-256') }; \
-    C:\7zr.exe x C:\7z-extra.7z -oC:\7z -y | Out-Null; if ($LASTEXITCODE) { throw ('7zr exited with ' + $LASTEXITCODE) }; \
-    Remove-Item C:\7zr.exe, C:\7z-extra.7z
+    New-Item -ItemType Directory C:\7z | Out-Null; \
+    tar.exe -xf C:\7z-extra.7z -C C:\7z; if ($LASTEXITCODE) { throw ('tar exited with ' + $LASTEXITCODE) }; \
+    if (-not (Test-Path C:\7z\x64\7za.exe)) { throw '7za.exe is missing after extraction' }; \
+    Remove-Item C:\7z-extra.7z
 COPY Get-VerifiedZip.ps1 C:/build/Get-VerifiedZip.ps1
 
 # One RUN per editor, so a broken one is easy to drop. Each download is pinned by version and SHA-256. Microsoft Edit

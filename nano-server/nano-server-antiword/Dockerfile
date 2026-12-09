@@ -60,6 +60,8 @@ FROM ${BASE_IMAGE}
 
 # Where antiword.exe and its mapping files live. This is also the folder antiword looks in when ANTIWORDHOME is not set.
 ENV ANTIWORD_DIR="C:\\antiword"
+# antiword warns it cannot find a HOME directory unless this is set; it also names the folder with the mapping files.
+ENV ANTIWORDHOME="C:\\antiword"
 COPY --from=build C:/antiword C:/antiword
 
 # Add the install folder to the user PATH. Nano Server 2019 needs the HKCU\Environment key

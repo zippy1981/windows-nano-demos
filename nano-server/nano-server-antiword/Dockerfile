@@ -1,7 +1,7 @@
 # windows-nano-antiword: antiword 0.37, the Microsoft Word .doc to text converter, on Nano Server.
 # Docker Hub categories: developer-tools
 #
-# antiword has no maintained Windows build, so a Server Core stage compiles it from the pinned source with llvm-mingw
+# antiword has no maintained Windows build, so a Nano Server (-pwsh) build stage compiles it from the pinned source with llvm-mingw
 # (static, no extra DLLs). The final image is nanoserver-base plus antiword.exe and its mapping files in C:\antiword.
 #
 # Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-antiword):
@@ -14,9 +14,9 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# Build stage: compile antiword on Server Core.
-FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64 AS build
-SHELL ["cmd", "/S", "/C"]
+# Build stage: compile antiword on Nano Server. llvm-mingw runs on Nano Server, and the -pwsh base has bsdtar, curl and
+# PowerShell 7 for the SHA-256 checks.
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS build
 
 # The antiword release to build. Debian keeps the original upstream tarball (winfield.demon.nl is often down).
 # Set with --build-arg ANTIWORD_VERSION=0.37 (the SHA-256 below is for 0.37 only).
@@ -37,7 +37,7 @@ ENV ANTIWORD_SOURCES="main_u.c asc85enc.c blocklist.c chartrans.c datalist.c dep
 # Download the compiler and the source to files (never pipe into tar), check their SHA-256, then extract.
 RUN curl -fLo C:\llvm-mingw.zip https://github.com/mstorsjo/llvm-mingw/releases/download/%LLVM_MINGW_VERSION%/llvm-mingw-%LLVM_MINGW_VERSION%-ucrt-x86_64.zip && \
     curl -fLo C:\antiword.tar.gz http://deb.debian.org/debian/pool/main/a/antiword/antiword_%ANTIWORD_VERSION%.orig.tar.gz && \
-    powershell -NoProfile -Command "if ((Get-FileHash C:\llvm-mingw.zip).Hash -ne $env:LLVM_MINGW_SHA256) { throw 'llvm-mingw has the wrong SHA-256' }; if ((Get-FileHash C:\antiword.tar.gz).Hash -ne $env:ANTIWORD_SHA256) { throw 'antiword has the wrong SHA-256' }" && \
+    pwsh -NoProfile -Command "$want = @{ 'C:\llvm-mingw.zip' = $env:LLVM_MINGW_SHA256; 'C:\antiword.tar.gz' = $env:ANTIWORD_SHA256 }; foreach ($file in $want.Keys) { $got = (Get-FileHash -Algorithm SHA256 -Path $file).Hash; if ($got -ne $want[$file]) { throw ('{0} has SHA-256 {1}, expected {2}' -f $file, $got, $want[$file]) } }" && \
     tar -xf C:\llvm-mingw.zip -C C:\ && \
     ren C:\llvm-mingw-%LLVM_MINGW_VERSION%-ucrt-x86_64 llvm-mingw && \
     tar -xf C:\antiword.tar.gz -C C:\ && \

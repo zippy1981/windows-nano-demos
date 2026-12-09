@@ -55,6 +55,7 @@ SOURCES: dict[str, tuple[str, str, str]] = {
     "PLATYPS_VERSION": ("psgallery", "Microsoft.PowerShell.PlatyPS", ""),
     "PSREADLINE_VERSION": ("psgallery", "PSReadLine", ""),
     "PSRESOURCEGET_VERSION": ("psgallery", "Microsoft.PowerShell.PSResourceGet", ""),
+    "PANDOC_VERSION": ("github", "jgm/pandoc", "also update PANDOC_SHA256 from the release asset's digest"),
     "RUSTUP_VERSION": ("rustup", "", ""),
     "RUST_VERSION": ("github", "rust-lang/rust", ""),
     "OPENSSH_VERSION": ("github", "PowerShell/Win32-OpenSSH", ""),

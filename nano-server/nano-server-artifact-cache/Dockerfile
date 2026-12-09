@@ -16,8 +16,10 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2025.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# Build stage on Server Core: it has the shells and tools the Go build needs. Only caddy.exe leaves this stage.
-FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64 AS build
+# Build stage on the PowerShell nanoserver base (pwsh, curl and bsdtar; the Go toolchain needs nothing from Server Core).
+# Only caddy.exe leaves this stage.
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS build
+USER ContainerAdministrator
 
 ENV \
     GO_VERSION=1.27.3 \
@@ -26,7 +28,7 @@ ENV \
     CACHE_HANDLER_VERSION=v0.17.0 \
     SIMPLEFS_VERSION=v0.0.23
 
-SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
+SHELL ["pwsh", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
 
 # Build Caddy with the cache handler and the filesystem storage in one layer, then delete the Go tree.
 RUN New-Item -ItemType Directory -Force C:\build, C:\out | Out-Null; \

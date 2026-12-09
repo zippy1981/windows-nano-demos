@@ -50,6 +50,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 ```
 
 - Use the standard `WINDOWS_VERSION` and `BASE_IMAGE` wording above. For Server Core images, say Server Core and use the servercore example.
+- A Server Core stage in a nano-server image has a `Server Core needed: <reason>` comment directly above its `FROM`; plain download and hash stages use `zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh` instead (ADR 0017).
 - An explanation that belongs with the argument, such as why Far needs Server Core, goes in the same comment block, ending with the `Set with` line.
 - A repeated `ARG NAME` inside a later stage only brings the value into that stage, so it needs no comment.
 - Tool versions pinned with `ENV`, not `ARG`, aren't build arguments. Comment them where it helps, but the test doesn't require it.

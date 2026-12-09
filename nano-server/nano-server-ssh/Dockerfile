@@ -16,7 +16,7 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# Helper stage. Nanoserver has no netapi32.dll, which sshd.exe, sshd-session.exe
+# Server Core needed: harvests system files. Nanoserver has no netapi32.dll, which sshd.exe, sshd-session.exe
 # and ssh.exe all import; without it they die with 0xC0000135
 # (STATUS_DLL_NOT_FOUND). Nanoserver also lacks whoami.exe. Both are copied from
 # the servercore image of the same Windows build so their versions match.

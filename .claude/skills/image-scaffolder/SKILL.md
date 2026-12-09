@@ -64,3 +64,5 @@ group and the path filters the repo expects.
 
 Do not add `.gitignore`, the root README row, or unrelated files with the
 generator; those stay manual review steps.
+
+The generated Dockerfile has no Server Core stage. If the real artifact needs a fetch or hash-check stage, use `FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch`. Use Server Core only to harvest system DLLs or exes, run an MSI or installer, or for something proven not to work on Nano Server, with a `Server Core needed: <reason>` comment directly above its `FROM` (ADR 0017).

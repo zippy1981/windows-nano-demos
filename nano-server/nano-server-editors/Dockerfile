@@ -14,7 +14,8 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# Downloads are checked and unpacked in a throwaway Server Core stage, which has PowerShell. Helix needs
+# Server Core needed: 7-Zip unpacks the downloads, and 7zr.exe exits with 0xC0000135 (STATUS_DLL_NOT_FOUND) on Nano Server,
+# including the -pwsh base (tried 2026-12, ltsc2025). The stage also has Windows PowerShell for the checks. Helix needs
 # vcruntime140.dll and vcruntime140_1.dll, which the base image ships in System32.
 FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION} AS fetch
 SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]

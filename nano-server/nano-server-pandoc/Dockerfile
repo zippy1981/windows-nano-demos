@@ -12,10 +12,11 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# The download is checked in a throwaway Server Core stage, which has Windows PowerShell and Get-FileHash
-# (Nano Server has neither certutil nor a hashing tool in the plain base image). Only pandoc.exe is copied out.
-FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64 AS fetch
-SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+# The download is checked in a throwaway stage on the PowerShell nanoserver base, which has Get-FileHash and
+# Expand-Archive. Only the pandoc folder is copied out.
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+USER ContainerAdministrator
+SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 
 # The pandoc version, from https://github.com/jgm/pandoc/releases. Set with --build-arg PANDOC_VERSION=<version>.
 # scripts/check_versions.py compares it with the newest release; bump PANDOC_SHA256 together with it.

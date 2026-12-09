@@ -5,7 +5,7 @@ It builds sqlcmd (https://github.com/microsoft/go-sqlcmd) with CGO_ENABLED=1 and
 Clone, `go mod download` and build are separate RUN steps so the module download is its own cached layer.
 go-sqlcmd's go.mod needs a minimum Go, and the image sets GOTOOLCHAIN=local, so images with an older Go skip and say so.
 .EXAMPLE
-./nano-server/nano-server-go/smoke-test-cgo-sqlcmd.ps1 -Image windows-nano-go:1.27.3-cgo-2025
+./nano-server/nano-server-go/smoke-test-cgo-sqlcmd.ps1 -Image windows-nano-go:1.27.5-cgo-2025
 #>
 [CmdletBinding()]
 param(

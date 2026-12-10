@@ -12,8 +12,8 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
-# The download is checked in a throwaway stage on the PowerShell nanoserver base, which has Get-FileHash and
-# Expand-Archive. Only the pandoc folder is copied out.
+# The download is checked in a throwaway stage on the PowerShell nanoserver base, which has Get-FileHash. bsdtar
+# unpacks the zip: Expand-Archive crashes pwsh on the ltsc2019 and ltsc2022 bases. Only the pandoc folder is copied out.
 FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
 USER ContainerAdministrator
 SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
@@ -31,7 +31,8 @@ RUN $zip = 'C:\pandoc.zip'; \
     curl.exe -fsSLo $zip ('https://github.com/jgm/pandoc/releases/download/' + $env:PANDOC_VERSION + '/pandoc-' + $env:PANDOC_VERSION + '-windows-x86_64.zip'); \
     if ($LASTEXITCODE) { throw ('pandoc download failed: ' + $LASTEXITCODE) }; \
     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:PANDOC_SHA256) { throw 'pandoc zip has the wrong SHA-256' }; \
-    Expand-Archive -Path $zip -DestinationPath C:\unpacked; \
+    New-Item -ItemType Directory C:\unpacked | Out-Null; \
+    tar.exe -xf $zip -C C:\unpacked; if ($LASTEXITCODE) { throw ('tar failed: ' + $LASTEXITCODE) }; \
     Move-Item ('C:\unpacked\pandoc-' + $env:PANDOC_VERSION) C:\pandoc; \
     Get-ChildItem C:\pandoc | Format-Table -AutoSize Length, Name
 

@@ -33,7 +33,7 @@ SHELL ["pwsh", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'S
 # Build Caddy with the cache handler and the filesystem storage in one layer, then delete the Go tree.
 RUN New-Item -ItemType Directory -Force C:\build, C:\out | Out-Null; \
     curl.exe -fL -o C:\build\go.zip https://go.dev/dl/go$env:GO_VERSION.windows-amd64.zip; \
-    tar.exe -xf C:\build\go.zip -C C:\build; \
+    tar.exe -xf C:\build\go.zip -C C:\build; if ($LASTEXITCODE) { throw ('tar failed: ' + $LASTEXITCODE) }; \
     $env:PATH = 'C:\build\go\bin;C:\build\gopath\bin;' + $env:PATH; \
     $env:GOPATH = 'C:\build\gopath'; $env:GOCACHE = 'C:\build\gocache'; $env:CGO_ENABLED = '0'; \
     go install github.com/caddyserver/xcaddy/cmd/xcaddy@$env:XCADDY_VERSION; \

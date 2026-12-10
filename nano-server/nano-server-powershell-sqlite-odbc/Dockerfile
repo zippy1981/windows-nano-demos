@@ -12,7 +12,10 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=zippy1981/nanoserver-base:ltsc2022-pwsh.
 ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh
 
-# Downloads are checked in a throwaway Server Core stage, which has Windows PowerShell. It also stages the
+# Server Core needed: the Windows ODBC Driver Manager files below exist only on Server Core. No Nano Server
+# Feature on Demand was found to supply them (FoDs need dism, which ltsc2019 and ltsc2022 lack, so a FoD couldn't cover
+# every version anyway). The stage also checks the
+# download (Windows PowerShell there). It stages the
 # Windows ODBC Driver Manager files that Nano Server does not ship: DEVELOPER.md's API probe lists odbc32 as
 # missing on Nano Server, and the driver itself imports odbccp32.dll, so without these copies every ODBC
 # call (and loading the driver at all) fails with 0xC0000135 (STATUS_DLL_NOT_FOUND). The files come from the

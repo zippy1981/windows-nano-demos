@@ -2,8 +2,8 @@
 .SYNOPSIS
 Downloads a zip, checks its SHA-256, unpacks it, and checks that the executables in it really are executables.
 .DESCRIPTION
-Runs in the Dockerfile's Server Core download stage. It unpacks with 7-Zip (7za.exe), because the nano zip uses
-Deflate64: Windows PowerShell's Expand-Archive can't decompress it, and tar.exe silently extracts it as zero bytes
+Runs in the Dockerfile's PowerShell 7 download stage. It unpacks with 7-Zip (7za.exe), because the nano zip uses
+Deflate64: PowerShell's Expand-Archive can't decompress it, and tar.exe silently extracts it as zero bytes
 (plans/console-editors.md). Each -Executable must start with the "MZ" header after extraction, so an editor that
 "is installed" but can't start fails the build.
 .PARAMETER Url

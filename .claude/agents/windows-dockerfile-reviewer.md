@@ -21,6 +21,7 @@ You review the Dockerfiles and `build.cmd` scripts in this repo. Report findings
 
 ## General checks
 
+- Flag any Server Core stage in a nano-server image that only downloads, hash-checks or unzips: it should be `FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh`. A justified one carries a `Server Core needed: <reason>` comment directly above its `FROM` (harvesting system DLLs or exes, MSIs and installers, or something proven not to work on Nano Server).
 - Version pins live in `ENV` and are used consistently. Look for hardcoded versions that drift from them, such as `MICROEDITOR_PATH`.
 - Download URLs: check they use HTTPS and pinned versions, and verify checksums where upstream publishes them.
 - Temp archives are deleted in the same layer, and layer count and order make sense for caching.

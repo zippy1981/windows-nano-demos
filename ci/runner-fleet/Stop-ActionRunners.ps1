@@ -25,6 +25,8 @@ Also select compose containers.
 Stop runners still busy after -DrainMinutes.
 .PARAMETER Remove
 Remove the containers after stopping them.
+.PARAMETER ConfigPath
+The fleet's configuration file. Defaults to fleet.psd1 next to this script.
 .EXAMPLE
 ./ci/runner-fleet/Stop-ActionRunners.ps1 -WhatIf
 #>
@@ -40,8 +42,10 @@ param(
     [ValidateRange(1, 600)][int]$StopTimeoutSeconds,
     [switch]$IncludeFleet,
     [switch]$Force,
-    [switch]$Remove
+    [switch]$Remove,
+    [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Stop-ActionRunner @PSBoundParameters

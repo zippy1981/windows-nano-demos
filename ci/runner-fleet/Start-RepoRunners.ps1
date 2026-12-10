@@ -24,6 +24,10 @@ A docker compose binary.
 Least free GB on Docker's data-root drive.
 .PARAMETER SkipDiskCheck
 Start even when the drive is below -MinFreeGB.
+.PARAMETER ConfigPath
+The fleet's configuration file. Defaults to fleet.psd1 next to this script.
+.PARAMETER RegistrationToken
+A registration token to use instead of asking gh for one. Never written anywhere.
 .EXAMPLE
 ./ci/runner-fleet/Start-RepoRunners.ps1 -Repo zippy1981/windows-nano-baseimages
 #>
@@ -39,8 +43,11 @@ param(
     [string]$CacheIp,
     [string]$ComposeExe,
     [string]$MinFreeGB,
-    [switch]$SkipDiskCheck
+    [switch]$SkipDiskCheck,
+    [securestring]$RegistrationToken,
+    [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Start-RepoRunner @PSBoundParameters

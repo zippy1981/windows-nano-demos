@@ -17,6 +17,8 @@ Stop runners still busy after -DrainMinutes.
 Least free GB on Docker's data-root drive before starting runners.
 .PARAMETER SkipDiskCheck
 Start runners even when the drive is below -MinFreeGB.
+.PARAMETER ConfigPath
+The fleet's configuration file. Defaults to fleet.psd1 next to this script.
 .EXAMPLE
 ./ci/runner-fleet/Set-RunnerCount.ps1 -Count 1 -WhatIf
 #>
@@ -28,8 +30,10 @@ param(
     [ValidateRange(0, 720)][int]$DrainMinutes,
     [switch]$Force,
     [string]$MinFreeGB,
-    [switch]$SkipDiskCheck
+    [switch]$SkipDiskCheck,
+    [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Set-RunnerCount @PSBoundParameters

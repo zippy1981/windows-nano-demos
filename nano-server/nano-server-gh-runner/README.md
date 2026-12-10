@@ -35,6 +35,7 @@ Optional environment variables:
 - `RUNNER_NAME`: defaults to the container's host name
 - `FLEET_MIN_FREE_GB`: the least free space, in GB, on the host's Docker data-root drive a job may start with. Defaults to 20, and 0 turns the check off. See below.
 - `RUNNER_LABELS`: extra labels, defaults to `nanoserver,docker`. GitHub adds `self-hosted`, `Windows` and `X64` itself.
+- `RUNNER_GROUP`: an organization runner group to join. Empty or unset means the default group.
 
 The runner registers on first start. The registration stays in the container, so `docker restart` reuses it without a new token. `docker rm` loses it. Run `run-runner.ps1` again to register a fresh one (`--replace` reuses the same name).
 

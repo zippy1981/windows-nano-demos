@@ -23,6 +23,8 @@ The cache's address on the test network.
 .PARAMETER CleanupOnly
 Only remove this run's project and any stale test project on the subnet, then exit. The Compose files workflow runs
 it in a step that runs even when the job is cancelled.
+.PARAMETER ConfigPath
+The fleet's configuration file. Defaults to fleet.psd1 next to this script.
 .EXAMPLE
 ./ci/runner-fleet/test-compose.ps1 -ComposeExe (./ci/runner-fleet/Install-Compose.ps1)
 .EXAMPLE
@@ -39,8 +41,10 @@ param(
     [string]$Subnet,
     [string]$Gateway,
     [string]$CacheIp,
-    [switch]$CleanupOnly
+    [switch]$CleanupOnly,
+    [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Test-FleetCompose @PSBoundParameters

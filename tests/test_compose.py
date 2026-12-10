@@ -143,6 +143,21 @@ def test_ci_test_uses_a_different_subnet_from_the_fleet() -> None:
     assert ipaddress.ip_address(_ps_default(COMPOSE_TEST, "Gateway")) in subnet
 
 
+COMPOSE_TEST_TEXT = (FLEET_DIR / COMPOSE_TEST).read_text(encoding="utf-8")
+
+
+def test_ci_test_removes_stale_projects_before_starting() -> None:
+    body = COMPOSE_TEST_TEXT.split("\ntry {", 1)[0]
+    assert "\nRemove-StaleTestProject\n" in body, "remove a cancelled run's leftovers before creating the network"
+
+
+def test_ci_test_cleanup_only_touches_test_projects() -> None:
+    assert "[ValidatePattern('^ci-compose-')]" in COMPOSE_TEST_TEXT, "-Project must be a test project"
+    assert "$TestPrefix = 'ci-compose-'" in COMPOSE_TEST_TEXT
+    assert not default(NETWORK["name"]).startswith("ci-compose-"), "the fleet's network must never match the prefix"
+    assert "prune" not in COMPOSE_TEST_TEXT, "never prune on the shared host"
+
+
 def test_compose_binary_is_pinned_by_version_and_sha256() -> None:
     text = (FLEET_DIR / "Install-Compose.ps1").read_text(encoding="utf-8")
     assert re.search(r"\$version = 'v\d+\.\d+\.\d+'", text)
@@ -166,6 +181,19 @@ class TestDirectDockerWorkflow:
         assert "github.event" not in wf["concurrency"]["group"], "one group for the whole repo: the subnet is fixed"
         steps = [s.get("run", "") for job in wf["jobs"].values() for s in job["steps"]]
         assert any(COMPOSE_TEST in s for s in steps)
+
+    def test_cleans_up_even_when_cancelled(self, workflow: str) -> None:
+        # A cancelled job skips the script's finally block, and its network would keep the fixed subnet (HNS 0x1392)
+        steps = [s for job in load_workflow(WORKFLOWS_DIR / workflow)["jobs"].values() for s in job["steps"]]
+        cleanup = [s for s in steps if COMPOSE_TEST in s.get("run", "") and "-CleanupOnly" in s["run"]]
+        assert len(cleanup) == 1, "one step must run the Compose test's -CleanupOnly"
+        assert "always()" in cleanup[0].get("if", ""), "the cleanup step must run on failure and cancellation"
+        assert steps.index(cleanup[0]) == len(steps) - 1, "clean up after the test, as the last step"
+
+    def test_project_names_differ_between_attempts(self, workflow: str) -> None:
+        steps = [s for job in load_workflow(WORKFLOWS_DIR / workflow)["jobs"].values() for s in job["steps"]]
+        projects = {s["env"]["PROJECT"] for s in steps if COMPOSE_TEST in s.get("run", "")}
+        assert projects == {"ci-compose-${{ github.run_id }}-${{ github.run_attempt }}"}
 
     @pytest.mark.parametrize("event", ["push", "pull_request"])
     def test_triggers_on_the_fleet_folder(self, workflow: str, event: str) -> None:

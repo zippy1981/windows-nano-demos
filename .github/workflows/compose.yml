@@ -44,5 +44,16 @@ jobs:
           & $compose version
           "COMPOSE_EXE=$compose" >> $env:GITHUB_ENV
 
+      # The attempt number keeps a re-run's project apart from the attempt before it
       - name: Test the Compose files
-        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project 'ci-compose-${{ github.run_id }}'
+        env:
+          PROJECT: ci-compose-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT
+
+      # A cancelled job never reaches the script's own cleanup, and its network would keep the fixed subnet, failing
+      # every later run with HNS 0x1392. always() runs this step on cancellation too.
+      - name: Clean up the Compose test
+        if: always() && env.COMPOSE_EXE != ''
+        env:
+          PROJECT: ci-compose-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT -CleanupOnly

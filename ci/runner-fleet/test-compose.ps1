@@ -8,21 +8,67 @@ Validates compose.yaml alone and with compose.ci.yaml. Then, under a throwaway p
 - restarts it, and checks that the address is unchanged and the artifact is still a HIT;
 - runs runner1 with compose.ci.yaml's connectivity check: docker pipe, cache by address and by name, GitHub.
 Everything is removed at the end, including volumes and the network, and the cache image if this script built it.
+
+A cancelled job never reaches that cleanup, and its network keeps the fixed subnet, so every later run failed with
+HNS error 0x1392 ("The object already exists"). So before starting, the script removes any earlier test project
+(containers, volumes and network named ci-compose-*) whose network holds this subnet. The workflow also calls
+it with -CleanupOnly in a step that runs even when the job is cancelled.
+.PARAMETER CleanupOnly
+Only remove this run's project and any stale test project on the subnet, then exit.
 .EXAMPLE
 ./ci/runner-fleet/test-compose.ps1 -ComposeExe (./ci/runner-fleet/Install-Compose.ps1)
+.EXAMPLE
+./ci/runner-fleet/test-compose.ps1 -ComposeExe $compose -Project ci-compose-123-1 -CleanupOnly
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ComposeExe,
+    [ValidatePattern('^ci-compose-')]
     [string]$Project = 'ci-compose-' + [guid]::NewGuid().ToString('n').Substring(0, 8),
     [string]$CacheImage,
     [string]$RunnerImage = 'windows-nano-gh-runner:2022',
     [string]$ClientImage = 'mcr.microsoft.com/windows/nanoserver:ltsc2025-amd64',
     [string]$Subnet = '172.31.251.0/24',
     [string]$Gateway = '172.31.251.1',
-    [string]$CacheIp = '172.31.251.10'
+    [string]$CacheIp = '172.31.251.10',
+    [switch]$CleanupOnly
 )
 $ErrorActionPreference = 'Stop'
+
+# The prefix every test project, and so every container, volume and network it creates, starts with. Cleanup touches
+# nothing else: the live fleet's project and network are named differently and use another subnet.
+$TestPrefix = 'ci-compose-'
+
+# Removes a test project's containers, volumes and network by name, without needing its compose environment.
+function Remove-TestProject {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string]$Name)
+    if (-not $Name.StartsWith($TestPrefix)) { throw "refusing to remove ${Name}: not a test project" }
+    if (-not $PSCmdlet.ShouldProcess($Name, 'remove test project')) { return }
+    foreach ($id in @(docker ps -aq --filter "label=com.docker.compose.project=$Name")) {
+        if ($id) { docker rm -f $id 2>&1 | Out-Host }
+    }
+    foreach ($volume in @(docker volume ls -q --filter "label=com.docker.compose.project=$Name")) {
+        if ($volume) { docker volume remove $volume 2>&1 | Out-Host }
+    }
+    docker network inspect $Name *> $null
+    if (-not $LASTEXITCODE) { docker network remove $Name 2>&1 | Out-Host }
+}
+
+# Removes earlier test projects whose network holds $Subnet. Only one Compose test runs at a time (the workflow's
+# concurrency group), so any other ci-compose-* network on this subnet was left behind by a cancelled run.
+function Remove-StaleTestProject {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    foreach ($name in @(docker network ls --filter "name=$TestPrefix" --format '{{.Name}}')) {
+        if (-not $name -or -not $name.StartsWith($TestPrefix) -or $name -eq $Project) { continue }
+        $subnets = @(docker network inspect $name --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>$null) -join ' '
+        if ($LASTEXITCODE -or ($subnets -split '\s+') -notcontains $Subnet) { continue }
+        if (-not $PSCmdlet.ShouldProcess($name, 'remove stale test project')) { continue }
+        "removing stale test project $name, which still holds $Subnet" | Out-Host
+        Remove-TestProject $name -Confirm:$false
+    }
+}
 
 $composeFile = Join-Path $PSScriptRoot 'compose.yaml'
 $ciFile = Join-Path $PSScriptRoot 'compose.ci.yaml'
@@ -68,6 +114,16 @@ function Assert-Equal($Expected, $Actual, [string]$What) {
     if ($Expected -ne $Actual) { throw "$What should be $Expected, was $Actual" }
     "$What -> $Actual" | Out-Host
 }
+
+if ($CleanupOnly) {
+    & $ComposeExe -f $composeFile -f $ciFile down -v --remove-orphans 2>&1 | Out-Host
+    Remove-TestProject $Project
+    if ($builtImage) { docker image remove $builtImage 2>$null | Out-Null }
+    Remove-StaleTestProject
+    return
+}
+
+Remove-StaleTestProject
 
 try {
     # The fleet file must also validate on its own, as Start-RunnerFleet.ps1 uses it.

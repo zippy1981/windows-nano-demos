@@ -22,3 +22,4 @@ These records explain why this repo is built the way it is. Each one covers a si
 | 0017 | [Nano Server images build on zippy1981/nanoserver-base](0017-nano-server-images-build-on-zippy1981-nanoserver-base.md) | Proposed | 2026-11-09 |
 | 0018 | [Publishing nanoserver-base dispatches the image refresh](0018-nanoserver-base-publishes-dispatch-the-image-refresh.md) | Proposed | 2026-11-10 |
 | 0020 | [Build isolation is a setting of the runner host](0020-build-isolation-is-a-setting-of-the-runner-host.md) | Proposed | 2026-11-11 |
+| 0021 | [Runners check free disk space before every job](0021-runners-check-free-disk-space-before-every-job.md) | Proposed | 2026-12-10 |

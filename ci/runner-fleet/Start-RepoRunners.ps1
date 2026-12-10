@@ -6,6 +6,8 @@ A runner on a personal account serves exactly one repository, so the fleet's run
 repository's jobs. This starts a separate compose project from compose.runners.yaml, one per repository, whose
 runners join the fleet's network (Start-RunnerFleet.ps1 must have started it) and get the cache's address.
 It gets a registration token with the gh CLI and runs compose up --wait. The runners register with --replace.
+Like Start-RunnerFleet.ps1, it refuses to start below -MinFreeGB free on Docker's data-root drive, unless
+-SkipDiskCheck.
 .EXAMPLE
 ./ci/runner-fleet/Start-RepoRunners.ps1 -Repo zippy1981/windows-nano-baseimages
 .EXAMPLE
@@ -23,7 +25,11 @@ param(
     [string]$RunnerImage = 'windows-nano-gh-runner:2022',
     [string]$Network = 'windows-nano-ci',
     [string]$CacheIp = '172.31.250.10',
-    [string]$ComposeExe
+    [string]$ComposeExe,
+    # Least free GB on Docker's data-root drive, for starting and for every job. Defaults to FLEET_MIN_FREE_GB, else 20.
+    [string]$MinFreeGB = $env:FLEET_MIN_FREE_GB,
+    # Start even when the drive is below -MinFreeGB. The runners' job hook still checks before each job.
+    [switch]$SkipDiskCheck
 )
 $ErrorActionPreference = 'Stop'
 
@@ -42,6 +48,12 @@ docker network inspect $Network *> $null
 if ($LASTEXITCODE) { throw "network $Network doesn't exist: start the fleet first with Start-RunnerFleet.ps1" }
 docker image inspect $RunnerImage *> $null
 if ($LASTEXITCODE) { throw "image $RunnerImage is not on this host; build it or pull it first" }
+
+$disk = & (Join-Path $PSScriptRoot 'Test-FleetDiskSpace.ps1') -MinFreeGB $MinFreeGB
+if ($disk.Enough) { "Disk: $($disk.Message)" | Out-Host }
+elseif ($SkipDiskCheck) { Write-Warning "Disk: $($disk.Message). Starting anyway (-SkipDiskCheck)." }
+else { throw "Disk: $($disk.Message). Free space on the host first (never docker prune here), or pass -SkipDiskCheck." }
+$env:FLEET_MIN_FREE_GB = "$($disk.MinFreeGB)"
 
 $env:FLEET_PROJECT = $Project
 $env:FLEET_NETWORK = $Network

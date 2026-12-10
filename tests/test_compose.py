@@ -12,6 +12,8 @@ import yaml
 from repo_conventions import COMPOSE_TEST, DIRECT_DOCKER_WORKFLOWS, FLEET_DIR, WORKFLOWS_DIR, load_workflow
 
 PIPE = r"\\.\pipe\docker_engine"
+# ADR 0021: the job-started hook reads the host's free space through a named volume, mounted read-only
+DISK_PROBE = {"type": "volume", "source": "disk-probe", "target": r"C:\fleet-disk-probe", "read_only": True}
 RUNNERS = [f"runner{i}" for i in range(1, 6)]
 
 
@@ -60,7 +62,7 @@ class TestRunner:
         assert {"type": "npipe", "source": PIPE, "target": PIPE} in service["volumes"]
 
     def test_has_no_bind_mounts(self, runner: str) -> None:
-        binds = [v for v in SERVICES[runner]["volumes"] if v.get("type") != "npipe"]
+        binds = [v for v in SERVICES[runner]["volumes"] if v.get("type") not in ("npipe", "volume")]
         assert not binds, f"{runner} must not bind-mount host folders (CLAUDE.md): {binds}"
 
     def test_restarts_and_waits_for_a_healthy_cache(self, runner: str) -> None:
@@ -231,7 +233,7 @@ class TestRepoRunner:
         assert {"type": "npipe", "source": PIPE, "target": PIPE} in service["volumes"]
 
     def test_has_no_bind_mounts(self, runner: str) -> None:
-        binds = [v for v in REPO_SERVICES[runner]["volumes"] if v.get("type") != "npipe"]
+        binds = [v for v in REPO_SERVICES[runner]["volumes"] if v.get("type") not in ("npipe", "volume")]
         assert not binds, f"{runner} must not bind-mount host folders (CLAUDE.md): {binds}"
 
     def test_token_comes_from_the_environment(self, runner: str) -> None:
@@ -279,3 +281,59 @@ def test_set_runner_count_stops_through_the_draining_stop_script() -> None:
 
 def test_set_runner_count_points_at_the_fleet_start_script_for_the_fleet_project() -> None:
     assert f"'{default(FLEET['name'])}'" in SCALE_SCRIPT
+
+
+# --- The disk-space guard (ADR 0021) ---
+
+RUNNER_FILES = ["compose.yaml", "compose.runners.yaml"]
+
+
+@pytest.mark.parametrize("file", RUNNER_FILES)
+@pytest.mark.parametrize("runner", RUNNERS)
+class TestDiskProbe:
+    def test_mounts_the_probe_read_only(self, file: str, runner: str) -> None:
+        volumes = load_compose(file)["services"][runner]["volumes"]
+        assert DISK_PROBE in volumes, "the job-started hook reads the host's free space through it"
+        others = [v for v in volumes if v.get("type") == "volume" and v != DISK_PROBE]
+        assert not others, f"{runner} should mount no other volume: {others}"
+
+    def test_gets_the_free_space_minimum(self, file: str, runner: str) -> None:
+        env = load_compose(file)["services"][runner]["environment"]
+        assert env["FLEET_MIN_FREE_GB"] == "${FLEET_MIN_FREE_GB:-20}"
+
+
+@pytest.mark.parametrize("file", RUNNER_FILES)
+def test_probe_is_a_named_volume_of_the_project(file: str) -> None:
+    assert load_compose(file)["volumes"]["disk-probe"] == {}, "a named volume, so it lives under Docker's data root"
+
+
+def test_ci_runner_checks_the_disk_probe() -> None:
+    command = " ".join(CI["services"]["runner1"]["entrypoint"])
+    assert DISK_PROBE["target"] in command
+
+
+@pytest.mark.parametrize("script", ["Start-RunnerFleet.ps1", "Start-RepoRunners.ps1", "Set-RunnerCount.ps1"])
+def test_start_and_scale_scripts_check_the_disk(script: str) -> None:
+    text = (FLEET_DIR / script).read_text(encoding="utf-8")
+    assert "Test-FleetDiskSpace.ps1" in text
+    assert "[switch]$SkipDiskCheck" in text
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        FLEET_DIR / "Test-FleetDiskSpace.ps1",
+        FLEET_DIR / "Start-RunnerFleet.ps1",
+        FLEET_DIR / "Set-RunnerCount.ps1",
+        FLEET_DIR.parent.parent / "nano-server" / "nano-server-gh-runner" / "job-started.ps1",
+    ],
+    ids=lambda p: p.name,
+)
+def test_disk_check_never_prunes_or_deletes(path: Path) -> None:
+    code = "\n".join(
+        line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")
+    )
+    code = code.replace("never docker prune", "")
+    # Removing an environment variable (the registration token) is fine; files, images and containers are not.
+    deletes = r"docker\s+(\w+\s+)?prune|Remove-Item(?!\s+Env:)|docker\s+(rm|rmi)\b"
+    assert not re.search(deletes, code), f"{path.name} must only read"

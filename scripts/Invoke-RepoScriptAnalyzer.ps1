@@ -30,7 +30,9 @@ try {
                 Where-Object { $_ -notmatch '(^|[\\/])\.' })
     }
     $results = @(foreach ($file in $files) {
-            Invoke-ScriptAnalyzer -Path $file -Settings ./PSScriptAnalyzerSettings.psd1
+            # Name the file when the analyzer itself fails on it, which its own error doesn't
+            try { Invoke-ScriptAnalyzer -Path $file -Settings ./PSScriptAnalyzerSettings.psd1 }
+            catch { throw "PSScriptAnalyzer failed on ${file}: $($_.Exception.Message)" }
         })
 }
 finally {

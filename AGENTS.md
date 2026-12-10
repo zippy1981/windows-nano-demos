@@ -35,6 +35,7 @@ This file is the Muse Code counterpart to [CLAUDE.md](CLAUDE.md), which serves t
 - **Never pipe a download into `tar`** (`curl ... | tar -xf -`). On Windows, libarchive silently drops the first ~64 KB of a zip read from a pipe and exits 0 ([windows-nano-baseimages#8](https://github.com/zippy1981/windows-nano-baseimages/issues/8)). Download to a file, then `tar -xf <file>`. `tests/test_no_tar_from_pipe.py` enforces it in every Dockerfile, script and workflow.
 - **Workflows:** each image has a small workflow that calls `.github/workflows/build-windows-image.yml`, plus a `<folder>/smoke-test.ps1 -Image <tag>`. Variants use matrix `include` entries with `tag-prefix` (ADR 0005). Only `image-refresh.yml` publishes, and only from `main`.
 - **Self-hosted runners** (`[self-hosted, windows, docker]`) are nanoserver containers on the host's Docker pipe. Jobs need the fork guard and a timeout. Never bind-mount the workspace into job containers; use `docker cp`. Each job starts by sweeping CI images older than 12 hours (`Remove-DockerArtifacts.ps1 -TagLike ... -OlderThanHours 12`), because cancelled jobs skip their cleanup.
+- **Failed builds** are annotated by `scripts/Write-BuildFailure.ps1` (docker build and smoke test steps): the Dockerfile step, the exit code in hex and a hint from `scripts/exit-code-hints.json`. `scripts/ci_triage.py` decodes the same codes and looks at earlier attempts.
 - `tests/` enforces all of this. Run it after touching workflows, Dockerfiles or `build.cmd`.
 
 ## Shared host safety

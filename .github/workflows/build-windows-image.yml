@@ -112,12 +112,34 @@ jobs:
             "Building with $env:BUILD_ISOLATION isolation (WINDOWS_BUILD_ISOLATION)" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
           }
           # Hyper-V isolated builds default to 1 GB of memory, which hangs large extractions
-          docker build --memory 4g @hostArgs @buildArgs -t $env:IMAGE .
-          if ($LASTEXITCODE) { throw "docker build failed: $LASTEXITCODE" }
+          # The output is tee'd to a file as it streams, so a failure can be summarised (Write-BuildFailure.ps1). 2>&1
+          # because docker writes some progress to stderr; ForEach-Object turns those error records back into text.
+          $log = Join-Path $env:RUNNER_TEMP 'docker-build.log'
+          docker build --memory 4g @hostArgs @buildArgs -t $env:IMAGE . 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code) {
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind build -LogPath $log -ExitCode $code -Label 'ltsc${{ matrix.windows-version }}'
+            throw "docker build failed: $code"
+          }
 
       - name: Smoke test
         # The runner is itself a container, so smoke tests use docker run and docker cp, never bind mounts
-        run: ./${{ inputs.context }}/smoke-test.ps1 -Image $env:IMAGE
+        run: |
+          # Tee'd to a file so a failure can be annotated with the message the smoke test threw
+          $log = Join-Path $env:RUNNER_TEMP 'smoke-test.log'
+          try {
+            & "./${{ inputs.context }}/smoke-test.ps1" -Image $env:IMAGE *>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+          }
+          catch {
+            $_.Exception.Message | Add-Content -Path $log
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -Message $_.Exception.Message -Label 'ltsc${{ matrix.windows-version }}'
+            throw
+          }
+          # A smoke test that ends with a failing native command or `exit N` instead of throwing
+          if ($LASTEXITCODE) {
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -ExitCode $LASTEXITCODE -Label 'ltsc${{ matrix.windows-version }}'
+            exit $LASTEXITCODE
+          }
 
       - name: Image size
         run: docker image ls $env:IMAGE --format '{{.Repository}}:{{.Tag}} {{.Size}}'

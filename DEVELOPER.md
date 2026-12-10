@@ -148,6 +148,12 @@ Warnings fail the check too. Fix a finding, or suppress it in the code with `[Di
 docker run --rm -v "${PWD}:C:\src" -w C:\src windows-nano-powershell:2025 pwsh -File scripts/Invoke-RepoScriptAnalyzer.ps1
 ```
 
+The same workflow's `pester` job runs every tracked `*.Tests.ps1` file with Pester 5.9.1 on a GitHub-hosted Windows runner, through `scripts/Invoke-RepoPester.ps1`. Tests mock docker, gh, curl and the disk, so they never need a docker daemon. Run them locally with:
+
+```pwsh
+./scripts/Invoke-RepoPester.ps1
+```
+
 ## Pre-commit hooks
 
 The repo has [pre-commit](https://pre-commit.com/) hooks that run before each commit:

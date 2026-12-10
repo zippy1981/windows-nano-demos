@@ -125,51 +125,79 @@ def test_ci_runner_checks_connectivity_instead_of_registering() -> None:
     assert "runner check passed" in command
 
 
+# The fleet's logic is in the RunnerFleet module; the scripts in ci/runner-fleet/ are thin wrappers around it.
+MODULE = (FLEET_DIR / "RunnerFleet" / "RunnerFleet.psm1").read_text(encoding="utf-8")
+
+
+def _function(name: str) -> str:
+    """The source of one function in the RunnerFleet module."""
+    match = re.search(
+        rf"^function {re.escape(name)} \{{.*?(?=^function |^Export-ModuleMember)", MODULE, re.MULTILINE | re.DOTALL
+    )
+    assert match, f"RunnerFleet.psm1 has no function {name}"
+    return match.group(0)
+
+
+def _ps_default(function: str, name: str) -> str:
+    match = re.search(rf"\[string\]\${name}\s*=\s*'([^']+)'", _function(function))
+    assert match, f"{function} has no default for -{name}"
+    return match.group(1)
+
+
+COMPOSE_TEST_FUNCTION = "Test-FleetCompose"
+
+
 def test_ci_starts_only_runner1() -> None:
     assert set(CI["services"]) == {"artifact-cache", "runner1"}
-    script = (FLEET_DIR / COMPOSE_TEST).read_text(encoding="utf-8")
+    script = _function(COMPOSE_TEST_FUNCTION)
     for other in RUNNERS[1:]:
         assert other not in script
 
 
-def _ps_default(script: str, name: str) -> str:
-    match = re.search(rf"\[string\]\${name}\s*=\s*'([^']+)'", (FLEET_DIR / script).read_text(encoding="utf-8"))
-    assert match, f"{script} has no default for -{name}"
-    return match.group(1)
+def test_compose_test_script_wraps_the_module_function() -> None:
+    assert COMPOSE_TEST_FUNCTION in (FLEET_DIR / COMPOSE_TEST).read_text(encoding="utf-8")
 
 
 def test_ci_test_uses_a_different_subnet_from_the_fleet() -> None:
-    subnet = ipaddress.ip_network(_ps_default(COMPOSE_TEST, "Subnet"))
+    subnet = ipaddress.ip_network(_ps_default(COMPOSE_TEST_FUNCTION, "Subnet"))
     assert not subnet.overlaps(SUBNET), "a CI run must not collide with the running fleet's network"
-    assert ipaddress.ip_address(_ps_default(COMPOSE_TEST, "CacheIp")) in subnet
-    assert ipaddress.ip_address(_ps_default(COMPOSE_TEST, "Gateway")) in subnet
+    assert ipaddress.ip_address(_ps_default(COMPOSE_TEST_FUNCTION, "CacheIp")) in subnet
+    assert ipaddress.ip_address(_ps_default(COMPOSE_TEST_FUNCTION, "Gateway")) in subnet
 
 
 COMPOSE_TEST_TEXT = (FLEET_DIR / COMPOSE_TEST).read_text(encoding="utf-8")
+CLEANUP_FUNCTIONS = ["Remove-FleetTestProject", "Remove-StaleFleetTestProject"]
 
 
 def test_ci_test_removes_stale_projects_before_starting() -> None:
-    body = COMPOSE_TEST_TEXT.split("\ntry {", 1)[0]
-    assert "\nRemove-StaleTestProject\n" in body, "remove a cancelled run's leftovers before creating the network"
+    body = _function(COMPOSE_TEST_FUNCTION).split("\n    try {", 1)[0]
+    assert "\n    Remove-StaleFleetTestProject " in body, "remove a cancelled run's leftovers before starting"
 
 
-def test_ci_test_cleanup_only_touches_test_projects() -> None:
-    assert "[ValidatePattern('^ci-compose-')]" in COMPOSE_TEST_TEXT, "-Project must be a test project"
-    assert "$TestPrefix = 'ci-compose-'" in COMPOSE_TEST_TEXT
+@pytest.mark.parametrize("source", ["wrapper", "function"])
+def test_ci_test_has_a_cleanup_only_mode_for_test_projects(source: str) -> None:
+    text = COMPOSE_TEST_TEXT if source == "wrapper" else _function(COMPOSE_TEST_FUNCTION)
+    assert "[switch]$CleanupOnly" in text
+    assert "[ValidatePattern('^ci-compose-')]" in text, "-Project must be a test project"
+
+
+@pytest.mark.parametrize("function", CLEANUP_FUNCTIONS)
+def test_ci_test_cleanup_only_touches_test_projects(function: str) -> None:
+    assert "$script:TestProjectPrefix = 'ci-compose-'" in MODULE
+    assert "StartsWith($script:TestProjectPrefix)" in _function(function), f"{function} must check the prefix"
     assert not default(NETWORK["name"]).startswith("ci-compose-"), "the fleet's network must never match the prefix"
-    assert "prune" not in COMPOSE_TEST_TEXT, "never prune on the shared host"
+    assert "prune" not in _function(function), "never prune on the shared host"
 
 
 def test_compose_binary_is_pinned_by_version_and_sha256() -> None:
-    text = (FLEET_DIR / "Install-Compose.ps1").read_text(encoding="utf-8")
-    assert re.search(r"\$version = 'v\d+\.\d+\.\d+'", text)
-    assert re.search(r"\$sha256 = '[0-9a-f]{64}'", text)
+    assert re.search(r"\$script:ComposeVersion = 'v\d+\.\d+\.\d+'", MODULE)
+    assert re.search(r"\$script:ComposeSha256 = '[0-9a-f]{64}'", MODULE)
 
 
 @pytest.mark.parametrize("image", ["RunnerImage", "CacheImage"])
 def test_start_script_defaults_match_the_compose_file(image: str) -> None:
     key = {"RunnerImage": SERVICES["runner1"]["image"], "CacheImage": CACHE["image"]}[image]
-    assert _ps_default("Start-RunnerFleet.ps1", image) == default(key)
+    assert _ps_default("Start-RunnerFleet", image) == default(key)
 
 
 @pytest.mark.parametrize("workflow", sorted(DIRECT_DOCKER_WORKFLOWS))
@@ -259,12 +287,12 @@ class TestRepoRunner:
     ],
 )
 def test_repo_runners_script_defaults_match_the_fleet(parameter: str, expected: str) -> None:
-    assert _ps_default("Start-RepoRunners.ps1", parameter) == expected
+    assert _ps_default("Start-RepoRunner", parameter) == expected
 
 
-# --- Set-RunnerCount.ps1 scales runner services only, and drains through Stop-ActionRunners.ps1 ---
+# --- Set-RunnerCount scales runner services only, and drains through Stop-ActionRunner ---
 
-SCALE_SCRIPT = (FLEET_DIR / "Set-RunnerCount.ps1").read_text(encoding="utf-8")
+SCALE_SCRIPT = _function("Set-RunnerCount")
 
 
 @pytest.mark.parametrize("file", ["compose.yaml", "compose.runners.yaml"])
@@ -275,7 +303,7 @@ def test_set_runner_count_matches_every_runner_service_and_nothing_else(file: st
 
 
 def test_set_runner_count_stops_through_the_draining_stop_script() -> None:
-    assert "Stop-ActionRunners.ps1" in SCALE_SCRIPT
+    assert "Stop-ActionRunner " in SCALE_SCRIPT
     assert "docker stop" not in SCALE_SCRIPT, "stop runners only after they finish their jobs"
 
 
@@ -312,28 +340,43 @@ def test_ci_runner_checks_the_disk_probe() -> None:
     assert DISK_PROBE["target"] in command
 
 
-@pytest.mark.parametrize("script", ["Start-RunnerFleet.ps1", "Start-RepoRunners.ps1", "Set-RunnerCount.ps1"])
-def test_start_and_scale_scripts_check_the_disk(script: str) -> None:
-    text = (FLEET_DIR / script).read_text(encoding="utf-8")
-    assert "Test-FleetDiskSpace.ps1" in text
+@pytest.mark.parametrize("function", ["Start-RunnerFleet", "Start-RepoRunner", "Set-RunnerCount"])
+def test_start_and_scale_functions_check_the_disk(function: str) -> None:
+    text = _function(function)
+    assert "Assert-FleetDiskSpace" in text
     assert "[switch]$SkipDiskCheck" in text
 
 
 @pytest.mark.parametrize(
-    "path",
-    [
-        FLEET_DIR / "Test-FleetDiskSpace.ps1",
-        FLEET_DIR / "Start-RunnerFleet.ps1",
-        FLEET_DIR / "Set-RunnerCount.ps1",
-        FLEET_DIR.parent.parent / "nano-server" / "nano-server-gh-runner" / "job-started.ps1",
-    ],
-    ids=lambda p: p.name,
+    "script", ["Start-RunnerFleet.ps1", "Start-RepoRunners.ps1", "Set-RunnerCount.ps1", "Test-FleetDiskSpace.ps1"]
 )
-def test_disk_check_never_prunes_or_deletes(path: Path) -> None:
-    code = "\n".join(
-        line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")
+def test_wrapper_scripts_import_the_module(script: str) -> None:
+    assert "Import-Module (Join-Path $PSScriptRoot 'RunnerFleet')" in (FLEET_DIR / script).read_text(encoding="utf-8")
+
+
+def _code(text: str) -> str:
+    """PowerShell without its comment lines, and without the advice never to prune."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")).replace(
+        "never docker prune", ""
     )
-    code = code.replace("never docker prune", "")
-    # Removing an environment variable (the registration token) is fine; files, images and containers are not.
-    deletes = r"docker\s+(\w+\s+)?prune|Remove-Item(?!\s+Env:)|docker\s+(rm|rmi)\b"
-    assert not re.search(deletes, code), f"{path.name} must only read"
+
+
+# Removing an environment variable (the registration token) is fine; files, images and containers are not.
+DELETES = r"docker\s+(\w+\s+)?prune|Remove-Item(?!\s+Env:)|docker\s+(rm|rmi)\b"
+JOB_HOOK = FLEET_DIR.parent.parent / "nano-server" / "nano-server-gh-runner" / "job-started.ps1"
+
+
+@pytest.mark.parametrize(
+    "function",
+    ["Test-FleetDiskSpace", "Assert-FleetDiskSpace", "Start-RunnerFleet", "Start-RepoRunner", "Set-RunnerCount"],
+)
+def test_disk_check_never_prunes_or_deletes(function: str) -> None:
+    assert not re.search(DELETES, _code(_function(function))), f"{function} must only read"
+
+
+def test_job_hook_never_prunes_or_deletes() -> None:
+    assert not re.search(DELETES, _code(JOB_HOOK.read_text(encoding="utf-8")))
+
+
+def test_module_never_prunes() -> None:
+    assert not re.search(r"docker\s+(\w+\s+)?prune", _code(MODULE)), "never prune on the shared host (CLAUDE.md)"

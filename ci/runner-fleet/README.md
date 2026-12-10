@@ -2,6 +2,26 @@
 
 The five self-hosted GitHub Actions runners and the [artifact cache](../../nano-server/nano-server-artifact-cache/README.md), as one Docker Compose project on their own nat network ([ADR 0015](../../docs/adr/0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [plan](../../plans/runner-fleet-compose.md)).
 
+The logic is in the `RunnerFleet` PowerShell module (`RunnerFleet/`). The scripts below are thin wrappers around its functions, so their paths, parameters and the workflows that call them keep working. To use the functions directly:
+
+```pwsh
+Import-Module ./ci/runner-fleet/RunnerFleet
+Get-Command -Module RunnerFleet
+Get-Help Start-RunnerFleet -Full
+```
+
+| Function | Wrapper script |
+| --- | --- |
+| `Install-Compose` | `Install-Compose.ps1` |
+| `Start-RunnerFleet` | `Start-RunnerFleet.ps1` |
+| `Start-RepoRunner` (alias `Start-RepoRunners`) | `Start-RepoRunners.ps1` |
+| `Stop-ActionRunner` (alias `Stop-ActionRunners`) | `Stop-ActionRunners.ps1` |
+| `Set-RunnerCount` | `Set-RunnerCount.ps1` |
+| `Test-FleetDiskSpace` | `Test-FleetDiskSpace.ps1` |
+| `Test-FleetCompose` | `test-compose.ps1` |
+
+Its Pester tests (`RunnerFleet/tests/`) mock docker, gh, curl and the disk. The PowerShell lint workflow runs them, with every other `*.Tests.ps1` in the repo, through `scripts/Invoke-RepoPester.ps1`.
+
 | File | What it does |
 | --- | --- |
 | `compose.yaml` | The fleet: `artifact-cache` and `runner1` … `runner5` on network `windows-nano-ci` |

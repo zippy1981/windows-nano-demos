@@ -1,5 +1,5 @@
 # PSScriptAnalyzer over every PowerShell file, with the repo's settings and custom rules (every script has
-# [CmdletBinding()] and comment-based help). See plans/powershell-lint.md.
+# [CmdletBinding()] and comment-based help), and every Pester test file (*.Tests.ps1). See plans/powershell-lint.md.
 name: PowerShell lint
 
 on:
@@ -29,6 +29,7 @@ concurrency:
 
 env:
   PSSCRIPTANALYZER_VERSION: '1.25.0'
+  PESTER_VERSION: '5.9.1'
 
 jobs:
   psscriptanalyzer:
@@ -45,3 +46,19 @@ jobs:
       - name: Analyze
         shell: pwsh
         run: ./scripts/Invoke-RepoScriptAnalyzer.ps1
+
+  pester:
+    # Unit tests that mock docker, gh, curl and the disk, so no docker and no self-hosted runner: a GitHub-hosted
+    # Windows runner, because the scripts under test are Windows-only (the runner fleet, its disk check)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Pester
+        shell: pwsh
+        run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -TrustRepository -Scope CurrentUser
+
+      - name: Test
+        shell: pwsh
+        run: ./scripts/Invoke-RepoPester.ps1

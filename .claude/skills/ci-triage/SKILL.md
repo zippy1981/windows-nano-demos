@@ -42,3 +42,6 @@ Don't poll in a tight loop, and don't stream logs while waiting. Either:
 | `error obtaining VCS status: exit status 128` | `go build` in a layer after the clone. Build with `-buildvcs=false`. |
 | `0xC0000135` or `0xC0000139` | A missing DLL or entry point on nanoserver. See DEVELOPER.md. |
 | `ruff format --check` fails only in CI | The pull request merged with main brings in unformatted code. Run `uv run pre-commit run --all-files`. |
+| `hcsshim::ActivateLayer` or `ImportLayer failed`, `failed to detach VHD`, `0xc0370106` | The host's disk filled up, or its layer store is wedged. Several jobs fail at once, at random steps. Don't re-run until the `host-storage-recovery` skill's checks pass. |
+| `The shell cannot be started ... ModuleIntrinsics` (exit 70) in a `shell: pwsh` step | PowerShell 7.7 can't start a `pwsh` from inside another `pwsh` on Nano Server ltsc2019 and ltsc2022 ([PowerShell/PowerShell#28635](https://github.com/PowerShell/PowerShell/issues/28635)). The image needs PowerShell's LTS line (`-pwshlts`). A re-run won't help. |
+| Image scans fail on a PR for packages the PR didn't change | The image scans read the tags already published on Docker Hub, not the PR's build. Check `main`'s scan before blaming the PR. |

@@ -50,6 +50,7 @@ A fixed procedure belongs in a skill backed by a script, which prints only the a
 | `local-image-check` | `scripts/local_image_check.py` | `windows-container-builder`, `windows-container-tester`, `cicd-engineer`, `windows-deps-updater` |
 | `version-check` | `scripts/check_versions.py` | `windows-deps-updater` |
 | `container-host-check` | `scripts/Test-ContainerHost.ps1` | `windows-host-doctor` |
+| `host-storage-recovery` | `scripts/Get-DockerStorageReport.ps1` (run elevated, read-only) | `windows-host-doctor` |
 | `actionlint` | `scripts/actionlint.py` | `workflow-author`, `cicd-engineer` |
 | `governance-scan` | `uv run pytest` and the two above | the caller, before starting `governance` |
 | `ci-triage`, `repo-status`, `codecov`, `coverage-gaps` | `scripts/ci_triage.py`, `scripts/repo_status.py`, `scripts/coverage_gaps.py` | `ci-watcher`, `workflow-author`, `cicd-engineer`, `python-author` |

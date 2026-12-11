@@ -28,6 +28,7 @@ Windows container images (nanoserver, with servercore where needed), built and t
 ## Shared host safety
 
 - **The Docker daemon is shared** with five runners and other sessions. Never `docker ... prune`. Name what you create with a unique prefix, and clean up with `scripts/Remove-DockerArtifacts.ps1 -Prefix <p>` (the `safe-docker-cleanup` skill). Never touch `DEARING-HP-Z-nano*` containers.
+- **When the disk fills or Docker's layer store wedges** (`hcsshim::ActivateLayer` or `ImportLayer` errors, a stuck prune, a container whose layer is in use), follow the `host-storage-recovery` skill. Restart Docker only between jobs, and with the user's go-ahead: this session isn't elevated, so the user runs the elevated command.
 - **Never install services or scheduled tasks**, change power, firewall, DNS, hosts or certificate stores, or touch secrets, without asking.
 - **Long builds** run in the background (`run_in_background`), and you wait for the notification.
 

@@ -14,6 +14,9 @@ host-storage-recovery skill explains how to have the user run it, and how to rea
   yet. Removing orphans needs Docker stopped, and is the user's decision.
 - Extra dockerd processes: after Restart-Service docker, an old daemon that hasn't exited can keep layer folders
   open, so containers fail with "ActivateLayer ... being used by another process".
+- Folder sizes are file-size sums, and Windows container layers share files through hard links, so they over-count:
+  442 GB of windowsfilter against 141.6 GB in docker system df was not 300 GB of lost space. Judge reclaimable space by
+  free space and docker system df, and lost layers by the orphan check.
 
 .PARAMETER OutDirectory
 Where to write docker-storage-report.txt and orphaned-layers.csv. Defaults to the current directory.
@@ -60,7 +63,7 @@ function Get-FolderGB([string] $Path) {
     }
     else { 'handle.exe not found (winget install Microsoft.Sysinternals.Handle)' }
 
-    '=== Folders under the Docker root'
+    '=== Folders under the Docker root (file-size sums: hard-linked layer files are counted more than once)'
     Get-ChildItem $root -Directory | ForEach-Object { [pscustomobject]@{ Folder = $_.Name; GB = Get-FolderGB $_.FullName } } |
         Sort-Object GB -Descending | Format-Table -AutoSize | Out-String
 
@@ -78,7 +81,7 @@ function Get-FolderGB([string] $Path) {
             if ($referenced.Contains(($d.Name -replace '-removing$', ''))) { continue }
             [pscustomobject]@{ Folder = $d.Name; GB = Get-FolderGB $d.FullName; LastWrite = $d.LastWriteTime.ToString('s'); Recent = $d.LastWriteTime -gt $cutoff }
         }) | Sort-Object GB -Descending
-    $orphans | Export-Csv -NoTypeInformation -Path $csv
+    $orphans | Export-Csv -Path $csv
     'layer folders: {0}, orphaned: {1} ({2:N1} GB), of which written in the last 3 hours: {3}' -f $folders.Count, @($orphans).Count,
         (@($orphans) | Measure-Object GB -Sum).Sum, @($orphans | Where-Object Recent).Count
     @($orphans) | Group-Object { ([datetime]$_.LastWrite).ToString('yyyy-MM') } | Sort-Object Name |

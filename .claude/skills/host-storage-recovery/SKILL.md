@@ -87,14 +87,15 @@ Have the user run `scripts/Get-DockerStorageReport.ps1` elevated (section 3). It
 - free space;
 - every running `dockerd`;
 - which processes hold layer folders open;
-- the size of each folder under the Docker root;
-- **orphaned layers**;
+- the size of each folder under the Docker root (an over-count, see below);
+- **orphaned layers**: the real test of whether Docker has lost track of anything;
 - Volume Shadow Copy storage;
 - Defender exclusions.
 
 What it found on this host on 2026-12-11, so you know what to look for:
 
-- **Orphaned layers are most of the disk.** `windowsfilter` was 442 GB, but `docker system df` accounted for 141.6 GB of images. About 300 GB were layer folders no image or container references, left by builds and removals that failed or were cut short. No prune touches them, because Docker doesn't know they exist. Removing them needs Docker stopped, all runners offline and administrator rights, so the user decides. Never remove a folder the report marks `Recent`.
+- **Don't read the gap between folder size and `docker system df` as lost space.** Summing file sizes under `windowsfilter` gave 442 GB against `docker system df`'s 141.6 GB, which looked like about 300 GB of orphaned layers. It wasn't. Windows container layers share files through hard links, so a file-size sum counts the same data many times. The orphan check then found only 7 orphaned folders, 0.2 GB. The real space was in tracked images: removing the dangling images and old experiments with `docker rmi` took free space from 14.6 GB to 115 GB, and the layer folders from 3,874 to 931. Judge reclaimable space by free space and `docker system df`, and judge orphans by the orphan check, never by folder sums.
+- **Orphaned folders, when there are some,** are left by builds and removals that failed or were cut short. No prune touches them, because Docker doesn't know they exist. Removing them needs Docker stopped, all runners offline and administrator rights, so the user decides, and only when they're big enough to matter. Never remove a folder the report marks `Recent`.
 - **Volume Shadow Copy was not involved.** `vssadmin list shadowstorage` reported no items. The Application log showed some program's snapshot attempts failing with "access denied" every few minutes. That's noise, not disk use. Check before blaming shadow copies.
 - **Defender excluded nothing under the Docker root.** Scanning every layer write slows builds and can lock layer files for a moment. Excluding `C:\ProgramData\docker` and the process `C:\docker\dockerd.exe` (the path from `sc qc docker`; it isn't under Program Files) is the user's decision.
 

@@ -15,6 +15,9 @@ Stopped containers stay stopped through Docker and host restarts (restart: unles
 or Start-RunnerFleet.ps1 / Start-RepoRunners.ps1 starts them. A runner the project never created can't be
 started here, because registering it needs a token: the script names the start script to run instead.
 The artifact cache is never touched.
+
+Starting runners (scaling up) is refused when Docker's data-root drive has less than -MinFreeGB free
+(Test-FleetDiskSpace.ps1), unless -SkipDiskCheck. Stopping runners never checks: it frees load, not space.
 .EXAMPLE
 ./ci/runner-fleet/Set-RunnerCount.ps1 -Count 1 -WhatIf
 .EXAMPLE
@@ -28,7 +31,11 @@ param(
     # Compose projects to scale. Defaults to every project on this host that has runner services.
     [string[]]$Project,
     [ValidateRange(0, 720)][int]$DrainMinutes = 60,
-    [switch]$Force
+    [switch]$Force,
+    # Least free GB on Docker's data-root drive before starting runners. Defaults to FLEET_MIN_FREE_GB, else 20.
+    [string]$MinFreeGB = $env:FLEET_MIN_FREE_GB,
+    # Start runners even when the drive is below -MinFreeGB.
+    [switch]$SkipDiskCheck
 )
 $ErrorActionPreference = 'Stop'
 
@@ -61,6 +68,12 @@ foreach ($proj in $Project) {
     }
 }
 
+if ($toStart.Count) {
+    $disk = & (Join-Path $PSScriptRoot 'Test-FleetDiskSpace.ps1') -MinFreeGB $MinFreeGB
+    if ($disk.Enough) { "Disk: $($disk.Message)" | Out-Host }
+    elseif ($SkipDiskCheck) { Write-Warning "Disk: $($disk.Message). Starting runners anyway (-SkipDiskCheck)." }
+    else { throw "Disk: $($disk.Message). Not starting $($toStart -join ', '). Free space on the host first, or pass -SkipDiskCheck." }
+}
 if ($toStart.Count -and $PSCmdlet.ShouldProcess($toStart -join ', ', 'docker start')) {
     docker start @toStart | Out-Host
     if ($LASTEXITCODE) { throw "docker start failed: $LASTEXITCODE" }

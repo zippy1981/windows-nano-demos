@@ -60,6 +60,12 @@ RUN setx /M PATH "%PATH%;%DOCKER_DIR%;%MINGIT_DIR%\cmd"
 
 COPY start.ps1 C:/actions-runner/start.ps1
 
+# Before every job, the runner runs this hook. It fails the job when the host's Docker data-root drive has less than
+# FLEET_MIN_FREE_GB (default 20) free, measured through the disk probe volume the fleet's compose files mount at
+# C:\fleet-disk-probe (ADR 0021). Without the volume it only warns. FLEET_MIN_FREE_GB=0 turns it off.
+COPY job-started.ps1 C:/actions-runner/job-started.ps1
+ENV ACTIONS_RUNNER_HOOK_JOB_STARTED="C:\\actions-runner\\job-started.ps1"
+
 WORKDIR C:/actions-runner
 
 ENTRYPOINT ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo", "-NoProfile", "-File", "C:\\actions-runner\\start.ps1"]

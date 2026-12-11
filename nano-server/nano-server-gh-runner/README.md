@@ -33,9 +33,16 @@ docker run -d --name runner --restart unless-stopped --isolation=process `
 Optional environment variables:
 
 - `RUNNER_NAME`: defaults to the container's host name
+- `FLEET_MIN_FREE_GB`: the least free space, in GB, on the host's Docker data-root drive a job may start with. Defaults to 20, and 0 turns the check off. See below.
 - `RUNNER_LABELS`: extra labels, defaults to `nanoserver,docker`. GitHub adds `self-hosted`, `Windows` and `X64` itself.
 
 The runner registers on first start. The registration stays in the container, so `docker restart` reuses it without a new token. `docker rm` loses it. Run `run-runner.ps1` again to register a fresh one (`--replace` reuses the same name).
+
+## Disk-space check
+
+The image sets `ACTIONS_RUNNER_HOOK_JOB_STARTED` to `job-started.ps1`, so the runner runs it before every job ([ADR 0021](../../docs/adr/0021-runners-check-free-disk-space-before-every-job.md)). It fails the job with an `::error` annotation when the host's Docker data-root drive has less than `FLEET_MIN_FREE_GB` free. It never deletes anything.
+
+The container's own `C:` is a 127 GB sandbox and says nothing about the host, so the hook reads the free space of a named volume mounted at `C:\fleet-disk-probe` (`FLEET_DISK_PROBE` changes the path). Named volumes live under Docker's data root on the host. The [runner fleet](../../ci/runner-fleet/README.md)'s compose files mount one. With plain `docker run`, add `-v fleet-disk-probe:C:\fleet-disk-probe:ro`. Without it the hook only warns.
 
 ## Security
 

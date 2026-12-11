@@ -8,8 +8,36 @@ The five self-hosted GitHub Actions runners and the [artifact cache](../../nano-
 | `compose.ci.yaml` | Overrides for the CI test: throwaway volumes, and a connectivity check instead of registering `runner1` |
 | `Install-Compose.ps1` | Downloads the pinned `docker-compose.exe` and checks its SHA-256. Neither the host nor the runner image has Compose. |
 | `Stop-ActionRunners.ps1` | Waits for each hand-started runner to go idle, then stops its container |
-| `Start-RunnerFleet.ps1` | Gets a registration token and runs `compose up --wait` |
+| `Start-RunnerFleet.ps1` | Checks free disk space, gets a registration token and runs `compose up --wait` |
+| `Test-FleetDiskSpace.ps1` | Measures the free space on Docker's data-root drive against the fleet's minimum |
 | `test-compose.ps1` | The `Compose files` workflow's test |
+
+## Disk space
+
+The host's C: drive filled up twice on 2026-12-10, and builds and runners failed with "not enough space" and HNS errors. Two checks now guard against it ([ADR 0021](../../docs/adr/0021-runners-check-free-disk-space-before-every-job.md)). Neither ever prunes or deletes anything.
+
+- **Before every job.** The runner image's job-started hook (`nano-server/nano-server-gh-runner/job-started.ps1`) fails the job before its first step when the host has less than `FLEET_MIN_FREE_GB` free (default 20). The annotation says how much is free:
+
+  ```text
+  Error: Only 10.6 GB is free on the runner host's Docker data-root drive, below the minimum of 20 GB (FLEET_MIN_FREE_GB). ...
+  ```
+
+- **Before starting runners.** `Start-RunnerFleet.ps1`, `Start-RepoRunners.ps1` and `Set-RunnerCount.ps1` (when it starts runners) refuse to start below `-MinFreeGB`. `-SkipDiskCheck` starts them anyway, and the hook still checks each job.
+
+| Setting | Default | How to change it |
+| --- | --- | --- |
+| Minimum free space | 20 GB | `-MinFreeGB` on the start scripts, or `FLEET_MIN_FREE_GB` in the environment. The start scripts pass it to the runners. |
+| Turn the job check off | on | `FLEET_MIN_FREE_GB=0` |
+
+**How a runner sees the host's free space.** A runner container's own `C:` is its sandbox, a 127 GB virtual disk, so it shows about 127 GB free whatever the host has. `docker info` and `docker system df` don't report free space at all. A named volume, though, is a folder under Docker's data root on the host, so its mount point shows the host drive's real free space. The compose files mount an empty volume, `disk-probe`, read-only at `C:\fleet-disk-probe`, and the hook reads that. A runner started without it, for example by `run-runner.ps1`, warns and runs the job.
+
+To check by hand on the host:
+
+```pwsh
+./ci/runner-fleet/Test-FleetDiskSpace.ps1
+```
+
+When it is low, free space by removing your own leftovers with `scripts/Remove-DockerArtifacts.ps1 -Prefix <p>`, or ask the owner. Never `docker ... prune` on this shared host.
 
 ## Network
 

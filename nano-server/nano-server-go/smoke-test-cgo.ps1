@@ -33,7 +33,7 @@ try {
 FROM __IMAGE__
 WORKDIR C:/users/containeruser/hello
 RUN echo package main> main.go && echo /*>> main.go && echo static int add(int a, int b) { return a * 6 + b; }>> main.go && echo */>> main.go && echo import "C">> main.go && echo import "fmt">> main.go && echo func main() { fmt.Println("cgo says", C.add(7, 0)) }>> main.go && go mod init hello && go build -o hello.exe .
-'@.Replace('__IMAGE__', $Image) | docker build --memory 4g -t $helloImage -
+'@.Replace('__IMAGE__', $Image) | docker build --memory 4g --label "com.zippy1981.smoke-parent=$Image" -t $helloImage -
     if ($LASTEXITCODE) { throw "building the cgo hello world failed: $LASTEXITCODE" }
 
     $out = docker run --rm $helloImage "hello.exe"

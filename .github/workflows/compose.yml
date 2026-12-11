@@ -38,6 +38,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Jobs that are cancelled or killed never reach their cleanup, which left artifact cache images from earlier runs
+      # on the shared daemon. This removes this repo's CI images older than 12 hours (never zippy1981/*, mcr.microsoft.com/*,
+      # the runner or the cache image in use, or anything a container uses). A failure here must not fail the job.
+      - name: Sweep stale CI images
+        continue-on-error: true
+        run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12
+
       - name: Install docker compose
         run: |
           $compose = ./ci/runner-fleet/Install-Compose.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'docker-compose')

@@ -1,4 +1,8 @@
-"""The runner fleet's Compose files keep the fleet safe and the CI test isolated (ADR 0015, plans/runner-fleet-compose.md)."""
+"""The runner fleet's Compose files keep the fleet safe and the CI test isolated (ADR 0015, plans/runner-fleet-compose.md).
+
+The files live in the RunnerFleet module (ci/runner-fleet/RunnerFleet/compose/) and take every owner-specific value from
+the environment the module sets. This repository's values are in ci/runner-fleet/fleet.psd1.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +15,8 @@ import pytest
 import yaml
 from repo_conventions import COMPOSE_TEST, DIRECT_DOCKER_WORKFLOWS, FLEET_DIR, WORKFLOWS_DIR, load_workflow
 
+MODULE_DIR = FLEET_DIR / "RunnerFleet"
+COMPOSE_DIR = MODULE_DIR / "compose"
 PIPE = r"\\.\pipe\docker_engine"
 # ADR 0021: the job-started hook reads the host's free space through a named volume, mounted read-only
 DISK_PROBE = {"type": "volume", "source": "disk-probe", "target": r"C:\fleet-disk-probe", "read_only": True}
@@ -21,19 +27,21 @@ class _ComposeLoader(yaml.SafeLoader):
     """SafeLoader that also reads Compose's !override and !reset merge tags as plain values."""
 
 
-def _plain(loader: yaml.SafeLoader, _suffix: str, node: yaml.Node) -> Any:
+def _plain(loader: yaml.SafeLoader, suffix: str, node: yaml.Node) -> Any:
     if isinstance(node, yaml.SequenceNode):
-        return loader.construct_sequence(node, deep=True)
-    if isinstance(node, yaml.MappingNode):
-        return loader.construct_mapping(node, deep=True)
-    return loader.construct_scalar(node)
+        value: Any = loader.construct_sequence(node, deep=True)
+    elif isinstance(node, yaml.MappingNode):
+        value = loader.construct_mapping(node, deep=True)
+    else:
+        value = loader.construct_scalar(node)
+    return {"!reset": value} if suffix == "reset" else value
 
 
 _ComposeLoader.add_multi_constructor("!", _plain)
 
 
 def load_compose(name: str) -> dict[str, Any]:
-    return yaml.load((FLEET_DIR / name).read_text(encoding="utf-8"), Loader=_ComposeLoader)
+    return yaml.load((COMPOSE_DIR / name).read_text(encoding="utf-8"), Loader=_ComposeLoader)
 
 
 def default(value: str) -> str:
@@ -41,8 +49,14 @@ def default(value: str) -> str:
     return re.sub(r"\$\{\w+:-([^}]*)\}", r"\1", value)
 
 
+def required(variable: str) -> str:
+    """The start of a Compose reference that fails when the variable is unset."""
+    return f"${{{variable}:?"
+
+
 FLEET = load_compose("compose.yaml")
 CI = load_compose("compose.ci.yaml")
+NOCACHE = load_compose("compose.nocache.yaml")
 SERVICES = FLEET["services"]
 CACHE = SERVICES["artifact-cache"]
 NETWORK = FLEET["networks"]["fleet"]
@@ -50,8 +64,86 @@ CACHE_IP = ipaddress.ip_address(default(CACHE["networks"]["fleet"]["ipv4_address
 SUBNET = ipaddress.ip_network(default(NETWORK["ipam"]["config"][0]["subnet"]))
 
 
+# --- This repository's configuration (fleet.psd1) ---
+
+FLEET_CONFIG_TEXT = (FLEET_DIR / "fleet.psd1").read_text(encoding="utf-8")
+
+
+def setting(section: str | None, key: str) -> str:
+    """A quoted or bare value from fleet.psd1: setting('Runner', 'Image'), or setting(None, 'Prefix') at the top."""
+    text = FLEET_CONFIG_TEXT
+    if section:
+        match = re.search(rf"^    {section}\s*=\s*@\{{(.*?)^    \}}", text, re.MULTILINE | re.DOTALL)
+        assert match, f"fleet.psd1 has no {section} section"
+        text = match.group(1)
+    match = re.search(rf"^\s*{key}\s*=\s*(?:'([^']*)'|(\S+))", text, re.MULTILINE)
+    assert match, f"fleet.psd1 has no {section}.{key}" if section else f"fleet.psd1 has no {key}"
+    return match.group(1) if match.group(1) is not None else match.group(2)
+
+
+# What the fleet scripts did before the module read a configuration: the config must reproduce it exactly.
+TODAY = [
+    ("GitHub", "Scope", "Repo"),
+    ("GitHub", "Owner", "zippy1981"),
+    ("GitHub", "Repository", "windows-nano-demos"),
+    (None, "Prefix", "windows-nano-"),
+    (None, "Project", "windows-nano-ci"),
+    ("Runner", "Image", "windows-nano-gh-runner:2022"),
+    ("Runner", "Count", "5"),
+    ("Runner", "NameFormat", "{ComputerName}-nano{N}"),
+    ("Runner", "OmitNumberOne", "$true"),
+    ("Network", "Name", "windows-nano-ci"),
+    ("Network", "Subnet", "172.31.250.0/24"),
+    ("Network", "Gateway", "172.31.250.1"),
+    ("Cache", "Enabled", "$true"),
+    ("Cache", "Image", "windows-nano-artifact-cache:2025"),
+    ("Cache", "Ip", "172.31.250.10"),
+    ("Cache", "Root", r"C:\ProgramData\windows-nano-demos\artifact-cache"),
+    ("Disk", "MinFreeGB", "20"),
+    ("Compose", "Directory", r"{LocalAppData}\windows-nano-demos\docker-compose"),
+    ("HandStarted", "NamePattern", "{ComputerName}-nano*"),
+    ("HandStarted", "ImagePattern", "*windows-nano-gh-runner*"),
+]
+
+
+@pytest.mark.parametrize(("section", "key", "expected"), TODAY, ids=[f"{s or 'top'}.{k}" for s, k, _ in TODAY])
+def test_fleet_config_reproduces_todays_fleet(section: str | None, key: str, expected: str) -> None:
+    assert setting(section, key) == expected
+
+
+def test_fleet_config_keeps_the_baseimages_runner_names() -> None:
+    assert re.search(r"'windows-nano-baseimages'\s*=\s*'\{ComputerName\}-base'", FLEET_CONFIG_TEXT)
+
+
+def test_fleet_config_holds_no_secret() -> None:
+    keys = re.findall(r"^\s*'?([\w-]+)'?\s*=", FLEET_CONFIG_TEXT, re.MULTILINE)
+    secrets = [k for k in keys if re.search(r"token|secret|password|credential", k, re.IGNORECASE)]
+    assert not secrets, "tokens are fetched at run time, never stored"
+
+
+def test_fleet_config_matches_the_compose_defaults() -> None:
+    assert ipaddress.ip_network(setting("Network", "Subnet")) == SUBNET
+    assert ipaddress.ip_address(setting("Cache", "Ip")) == CACHE_IP
+
+
+# --- compose.yaml ---
+
+
 def test_fleet_has_the_cache_and_five_runners() -> None:
     assert sorted(SERVICES) == sorted(["artifact-cache", *RUNNERS])
+
+
+@pytest.mark.parametrize("variable", ["FLEET_PROJECT", "RUNNER_IMAGE", "RUNNER_REPO", "FLEET_NETWORK"])
+def test_fleet_requires_the_owner_specific_settings(variable: str) -> None:
+    text = (COMPOSE_DIR / "compose.yaml").read_text(encoding="utf-8")
+    assert required(variable) in text, f"{variable} must be required, so a raw compose up never guesses an owner"
+    assert not re.search(rf"\$\{{{variable}:-", text), f"{variable} must have no default"
+
+
+@pytest.mark.parametrize("file", ["compose.yaml", "compose.runners.yaml", "compose.ci.yaml", "compose.nocache.yaml"])
+def test_compose_files_name_no_owner(file: str) -> None:
+    text = (COMPOSE_DIR / file).read_text(encoding="utf-8")
+    assert not re.search(r"zippy1981|windows-nano|DEARING", text), "owner-specific values belong in fleet.psd1"
 
 
 @pytest.mark.parametrize("runner", RUNNERS)
@@ -59,7 +151,8 @@ class TestRunner:
     def test_uses_process_isolation_and_the_docker_pipe(self, runner: str) -> None:
         service = SERVICES[runner]
         assert service["isolation"] == "process", "the docker pipe can only be mounted with process isolation"
-        assert {"type": "npipe", "source": PIPE, "target": PIPE} in service["volumes"]
+        pipes = [v for v in service["volumes"] if v["type"] == "npipe"]
+        assert [(default(v["source"]), v["target"]) for v in pipes] == [(PIPE, PIPE)]
 
     def test_has_no_bind_mounts(self, runner: str) -> None:
         binds = [v for v in SERVICES[runner]["volumes"] if v.get("type") not in ("npipe", "volume")]
@@ -78,14 +171,14 @@ class TestRunner:
     def test_gets_the_cache_address(self, runner: str) -> None:
         env = SERVICES[runner]["environment"]
         assert ipaddress.ip_address(default(env["ARTIFACT_CACHE_IP"])) == CACHE_IP
-        assert default(env["ARTIFACT_CACHE_NETWORK"]) == default(NETWORK["name"])
+        assert env["ARTIFACT_CACHE_NETWORK"] == NETWORK["name"]
 
+    def test_name_comes_from_the_module(self, runner: str) -> None:
+        number = runner.removeprefix("runner")
+        assert SERVICES[runner]["environment"]["RUNNER_NAME"].startswith(required(f"RUNNER_NAME_{number}"))
 
-def test_runner_names_match_the_runners_they_replace() -> None:
-    names = [SERVICES[r]["environment"]["RUNNER_NAME"] for r in RUNNERS]
-    suffixes = [n.rsplit("}", 1)[-1] for n in names]
-    assert suffixes == ["-nano", "-nano2", "-nano3", "-nano4", "-nano5"], "same names as run-runner.ps1 used"
-    assert all(n.startswith("${RUNNER_NAME_PREFIX:-${COMPUTERNAME}}") for n in names)
+    def test_can_join_a_runner_group(self, runner: str) -> None:
+        assert SERVICES[runner]["environment"]["RUNNER_GROUP"] == "${RUNNER_GROUP:-}"
 
 
 def test_cache_has_a_fixed_address_inside_the_fleet_subnet() -> None:
@@ -103,7 +196,19 @@ def test_cache_has_a_healthcheck_on_healthz() -> None:
 def test_cache_keeps_its_folders_on_the_host(target: str) -> None:
     (mount,) = [v for v in CACHE["volumes"] if v["target"] == target]
     assert mount["type"] == "bind"
-    assert default(mount["source"]).startswith("C:\\ProgramData\\windows-nano-demos\\artifact-cache\\")
+    assert mount["source"].startswith("${CACHE_ROOT:-")
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_nocache_override_drops_every_runners_cache_dependency(runner: str) -> None:
+    assert NOCACHE["services"][runner]["depends_on"] == {"!reset": {}}
+
+
+def test_nocache_override_only_touches_runners() -> None:
+    assert sorted(NOCACHE["services"]) == RUNNERS
+
+
+# --- compose.ci.yaml and the Compose files workflow ---
 
 
 @pytest.mark.parametrize("service", sorted(CI["services"]))
@@ -115,7 +220,7 @@ def test_ci_cache_uses_throwaway_volumes_not_host_folders() -> None:
     volumes = CI["services"]["artifact-cache"]["volumes"]
     assert {v["target"] for v in volumes} == {r"C:\cache", r"C:\caddy-data"}
     assert all(v["type"] == "volume" for v in volumes)
-    assert "!override" in (FLEET_DIR / "compose.ci.yaml").read_text(encoding="utf-8"), "replace, don't merge, the binds"
+    assert "!override" in (COMPOSE_DIR / "compose.ci.yaml").read_text(encoding="utf-8"), "replace, don't merge"
 
 
 def test_ci_runner_checks_connectivity_instead_of_registering() -> None:
@@ -126,7 +231,7 @@ def test_ci_runner_checks_connectivity_instead_of_registering() -> None:
 
 
 # The fleet's logic is in the RunnerFleet module; the scripts in ci/runner-fleet/ are thin wrappers around it.
-MODULE = (FLEET_DIR / "RunnerFleet" / "RunnerFleet.psm1").read_text(encoding="utf-8")
+MODULE = (MODULE_DIR / "RunnerFleet.psm1").read_text(encoding="utf-8")
 
 
 def _function(name: str) -> str:
@@ -160,7 +265,8 @@ def test_compose_test_script_wraps_the_module_function() -> None:
 
 def test_ci_test_uses_a_different_subnet_from_the_fleet() -> None:
     subnet = ipaddress.ip_network(_ps_default(COMPOSE_TEST_FUNCTION, "Subnet"))
-    assert not subnet.overlaps(SUBNET), "a CI run must not collide with the running fleet's network"
+    fleet = ipaddress.ip_network(setting("Network", "Subnet"))
+    assert not subnet.overlaps(fleet), "a CI run must not collide with the running fleet's network"
     assert ipaddress.ip_address(_ps_default(COMPOSE_TEST_FUNCTION, "CacheIp")) in subnet
     assert ipaddress.ip_address(_ps_default(COMPOSE_TEST_FUNCTION, "Gateway")) in subnet
 
@@ -194,12 +300,6 @@ def test_compose_binary_is_pinned_by_version_and_sha256() -> None:
     assert re.search(r"\$script:ComposeSha256 = '[0-9a-f]{64}'", MODULE)
 
 
-@pytest.mark.parametrize("image", ["RunnerImage", "CacheImage"])
-def test_start_script_defaults_match_the_compose_file(image: str) -> None:
-    key = {"RunnerImage": SERVICES["runner1"]["image"], "CacheImage": CACHE["image"]}[image]
-    assert _ps_default("Start-RunnerFleet", image) == default(key)
-
-
 @pytest.mark.parametrize("workflow", sorted(DIRECT_DOCKER_WORKFLOWS))
 class TestDirectDockerWorkflow:
     def test_exists(self, workflow: str) -> None:
@@ -231,7 +331,7 @@ class TestDirectDockerWorkflow:
         assert f"{Path(FLEET_DIR).relative_to(FLEET_DIR.parent.parent).as_posix()}/**" in paths
 
 
-# --- Runners for other repositories (compose.runners.yaml, Start-RepoRunners.ps1) ---
+# --- Runners for other repositories (compose.runners.yaml, Start-RepoRunner) ---
 
 REPO_RUNNERS = load_compose("compose.runners.yaml")
 REPO_SERVICES = REPO_RUNNERS["services"]
@@ -244,13 +344,15 @@ def test_repo_runners_file_starts_only_runners() -> None:
 def test_repo_runners_join_the_fleet_network() -> None:
     network = REPO_RUNNERS["networks"]["fleet"]
     assert network["external"] is True, "join the fleet's network, never create a second one on its subnet"
-    assert default(network["name"]) == default(NETWORK["name"])
+    assert network["name"] == NETWORK["name"]
 
 
-@pytest.mark.parametrize("variable", ["FLEET_PROJECT", "RUNNER_REPO", "RUNNER_NAME_PREFIX"])
+@pytest.mark.parametrize(
+    "variable", ["FLEET_PROJECT", "RUNNER_REPO", "RUNNER_NAME_PREFIX", "RUNNER_IMAGE", "FLEET_NETWORK"]
+)
 def test_repo_runners_require_their_settings(variable: str) -> None:
-    text = (FLEET_DIR / "compose.runners.yaml").read_text(encoding="utf-8")
-    assert f"${{{variable}:?" in text, f"{variable} must be required, so the runners never default to the fleet's"
+    text = (COMPOSE_DIR / "compose.runners.yaml").read_text(encoding="utf-8")
+    assert required(variable) in text, f"{variable} must be required, so the runners never default to the fleet's"
 
 
 @pytest.mark.parametrize("runner", RUNNERS)
@@ -258,7 +360,8 @@ class TestRepoRunner:
     def test_uses_process_isolation_and_the_docker_pipe(self, runner: str) -> None:
         service = REPO_SERVICES[runner]
         assert service["isolation"] == "process"
-        assert {"type": "npipe", "source": PIPE, "target": PIPE} in service["volumes"]
+        pipes = [v for v in service["volumes"] if v["type"] == "npipe"]
+        assert [(default(v["source"]), v["target"]) for v in pipes] == [(PIPE, PIPE)]
 
     def test_has_no_bind_mounts(self, runner: str) -> None:
         binds = [v for v in REPO_SERVICES[runner]["volumes"] if v.get("type") not in ("npipe", "volume")]
@@ -271,23 +374,11 @@ class TestRepoRunner:
     def test_gets_the_fleet_cache_address(self, runner: str) -> None:
         env = REPO_SERVICES[runner]["environment"]
         assert ipaddress.ip_address(default(env["ARTIFACT_CACHE_IP"])) == CACHE_IP
-        assert default(env["ARTIFACT_CACHE_NETWORK"]) == default(NETWORK["name"])
+        assert env["ARTIFACT_CACHE_NETWORK"] == NETWORK["name"]
 
     def test_name_is_the_prefix_and_its_number(self, runner: str) -> None:
         name = REPO_SERVICES[runner]["environment"]["RUNNER_NAME"]
-        assert name.startswith("${RUNNER_NAME_PREFIX:?") and name.endswith("}" + runner.removeprefix("runner"))
-
-
-@pytest.mark.parametrize(
-    ("parameter", "expected"),
-    [
-        ("RunnerImage", default(SERVICES["runner1"]["image"])),
-        ("Network", default(NETWORK["name"])),
-        ("CacheIp", str(CACHE_IP)),
-    ],
-)
-def test_repo_runners_script_defaults_match_the_fleet(parameter: str, expected: str) -> None:
-    assert _ps_default("Start-RepoRunner", parameter) == expected
+        assert name.startswith(required("RUNNER_NAME_PREFIX")) and name.endswith("}" + runner.removeprefix("runner"))
 
 
 # --- Set-RunnerCount scales runner services only, and drains through Stop-ActionRunner ---
@@ -307,8 +398,9 @@ def test_set_runner_count_stops_through_the_draining_stop_script() -> None:
     assert "docker stop" not in SCALE_SCRIPT, "stop runners only after they finish their jobs"
 
 
-def test_set_runner_count_points_at_the_fleet_start_script_for_the_fleet_project() -> None:
-    assert f"'{default(FLEET['name'])}'" in SCALE_SCRIPT
+@pytest.mark.parametrize("function", ["Set-RunnerCount", "Stop-ActionRunner"])
+def test_scaling_and_stopping_keep_to_the_configured_prefix(function: str) -> None:
+    assert "Prefix" in _function(function), "never touch containers outside the configured prefix"
 
 
 # --- The disk-space guard (ADR 0021) ---
@@ -348,10 +440,20 @@ def test_start_and_scale_functions_check_the_disk(function: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "script", ["Start-RunnerFleet.ps1", "Start-RepoRunners.ps1", "Set-RunnerCount.ps1", "Test-FleetDiskSpace.ps1"]
+    "script",
+    [
+        "Start-RunnerFleet.ps1",
+        "Start-RepoRunners.ps1",
+        "Set-RunnerCount.ps1",
+        "Stop-ActionRunners.ps1",
+        "test-compose.ps1",
+        "Install-Compose.ps1",
+    ],
 )
-def test_wrapper_scripts_import_the_module(script: str) -> None:
-    assert "Import-Module (Join-Path $PSScriptRoot 'RunnerFleet')" in (FLEET_DIR / script).read_text(encoding="utf-8")
+def test_wrapper_scripts_use_this_repositorys_config(script: str) -> None:
+    text = (FLEET_DIR / script).read_text(encoding="utf-8")
+    assert "Import-Module (Join-Path $PSScriptRoot 'RunnerFleet')" in text
+    assert "Join-Path $PSScriptRoot 'fleet.psd1'" in text
 
 
 def _code(text: str) -> str:

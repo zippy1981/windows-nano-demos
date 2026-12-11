@@ -15,7 +15,9 @@ if (-not (Test-Path .runner)) {
     }
     $name = $env:RUNNER_NAME ?? $env:COMPUTERNAME
     $labels = $env:RUNNER_LABELS ?? 'nanoserver,docker'
-    & .\config.cmd --unattended --replace --url $env:RUNNER_URL --token $env:RUNNER_TOKEN --name $name --labels $labels --work _work
+    # RUNNER_GROUP: an organization's runner group. Empty or unset means the default group.
+    $group = if ($env:RUNNER_GROUP) { @('--runnergroup', $env:RUNNER_GROUP) } else { @() }
+    & .\config.cmd --unattended --replace --url $env:RUNNER_URL --token $env:RUNNER_TOKEN --name $name --labels $labels --work _work @group
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

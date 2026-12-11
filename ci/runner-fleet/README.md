@@ -2,16 +2,17 @@
 
 The five self-hosted GitHub Actions runners and the [artifact cache](../../nano-server/nano-server-artifact-cache/README.md), as one Docker Compose project on their own nat network ([ADR 0015](../../docs/adr/0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [plan](../../plans/runner-fleet-compose.md)).
 
-The logic is in the `RunnerFleet` PowerShell module (`RunnerFleet/`). The scripts below are thin wrappers around its functions, so their paths, parameters and the workflows that call them keep working. To use the functions directly:
+The logic is in the [`RunnerFleet`](RunnerFleet/README.md) PowerShell module (`RunnerFleet/`), which anyone can use for their own Windows runners: its README is the getting-started guide and has the configuration schema. This repository's settings are in [`fleet.psd1`](fleet.psd1), which reproduces the fleet exactly as the scripts ran it before the module. The scripts below are thin wrappers that load `fleet.psd1` by default, so their paths, parameters and the workflows that call them keep working. To use the functions directly:
 
 ```pwsh
 Import-Module ./ci/runner-fleet/RunnerFleet
-Get-Command -Module RunnerFleet
-Get-Help Start-RunnerFleet -Full
+Get-FleetConfig -Path ./ci/runner-fleet/fleet.psd1
+Start-RunnerFleet -ConfigPath ./ci/runner-fleet/fleet.psd1 -WhatIf
 ```
 
 | Function | Wrapper script |
 | --- | --- |
+| `Get-FleetConfig`, `Test-FleetConfig` | none |
 | `Install-Compose` | `Install-Compose.ps1` |
 | `Start-RunnerFleet` | `Start-RunnerFleet.ps1` |
 | `Start-RepoRunner` (alias `Start-RepoRunners`) | `Start-RepoRunners.ps1` |
@@ -24,8 +25,11 @@ Its Pester tests (`RunnerFleet/tests/`) mock docker, gh, curl and the disk. The 
 
 | File | What it does |
 | --- | --- |
-| `compose.yaml` | The fleet: `artifact-cache` and `runner1` … `runner5` on network `windows-nano-ci` |
-| `compose.ci.yaml` | Overrides for the CI test: throwaway volumes, and a connectivity check instead of registering `runner1` |
+| `fleet.psd1` | This repository's fleet: owner, names, images, network, cache, paths and the disk minimum |
+| `RunnerFleet/compose/compose.yaml` | The fleet: `artifact-cache` and `runner1` … `runner5` on network `windows-nano-ci` |
+| `RunnerFleet/compose/compose.ci.yaml` | Overrides for the CI test: throwaway volumes, and a connectivity check instead of registering `runner1` |
+| `RunnerFleet/compose/compose.runners.yaml` | Another repository's runners on the fleet's network |
+| `RunnerFleet/compose/compose.nocache.yaml` | For a fleet without the cache (not this one) |
 | `Install-Compose.ps1` | Downloads the pinned `docker-compose.exe` and checks its SHA-256. Neither the host nor the runner image has Compose. |
 | `Stop-ActionRunners.ps1` | Waits for each hand-started runner to go idle, then stops its container |
 | `Start-RunnerFleet.ps1` | Checks free disk space, gets a registration token and runs `compose up --wait` |
@@ -147,7 +151,7 @@ Run these on the host, in an elevated PowerShell 7 that has `gh` logged in. Neve
 Stop the fleet, and register the old containers again:
 
 ```pwsh
-& (./ci/runner-fleet/Install-Compose.ps1) -f ./ci/runner-fleet/compose.yaml down
+& (./ci/runner-fleet/Install-Compose.ps1) -p windows-nano-ci down
 1..5 | ForEach-Object { $n = if ($_ -eq 1) { "$env:COMPUTERNAME-nano" } else { "$env:COMPUTERNAME-nano$_" }; ./nano-server/nano-server-gh-runner/run-runner.ps1 -Name $n -Image windows-nano-gh-runner:2022 }
 ```
 
@@ -157,10 +161,12 @@ A plain `docker start` of the old containers isn't enough. The fleet's `--replac
 
 The `Compose files` workflow (`.github/workflows/compose.yml`) runs `test-compose.ps1` on every change here or to the cache image. It does this:
 
-1. Validates `compose.yaml`, alone and with `compose.ci.yaml`, and `compose.runners.yaml`.
+1. Validates `compose.yaml` alone, with `compose.nocache.yaml` and with `compose.ci.yaml`, and `compose.runners.yaml`.
 2. Builds the cache image.
 3. Downloads an artifact through the cache twice (MISS, then HIT), restarts the cache, and checks that its address didn't change and the artifact is still a HIT.
-4. Runs `runner1`'s connectivity check (docker pipe, cache by address and by name, GitHub).
+4. Runs `runner1`'s connectivity check (docker pipe, cache by address and by name, GitHub, the disk probe).
 5. Removes everything.
 
-`tests/test_compose.py` checks the files' safety rules without docker: process isolation and the pipe, no bind mounts on runners, the token taken from the environment, the fixed cache address inside the subnet, and the CI overrides.
+Before it starts, it removes any earlier `ci-compose-*` project whose network still holds the test subnet, which a cancelled run leaves behind. The workflow names each project after the run and its attempt, and its last step runs `test-compose.ps1 -CleanupOnly` with `if: always()`, so a cancelled job cleans up too. Cleanup never touches a name without the `ci-compose-` prefix, and never prunes.
+
+`tests/test_compose.py` checks the files' safety rules without docker: process isolation and the pipe, no bind mounts on runners, the token taken from the environment, the fixed cache address inside the subnet, the CI overrides, no owner-specific value in the compose files, and that `fleet.psd1` reproduces the fleet as it was. The module's Pester tests run it against `fleet.psd1` and against an organization's configuration with another prefix, pipe and network and no cache.

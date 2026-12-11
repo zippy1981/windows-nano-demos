@@ -27,7 +27,8 @@ try {
     # Verify WiX is installed as a global dotnet tool.
     $wixList = docker run --rm $Image "dotnet tool list --global"
     if ($LASTEXITCODE) { throw "dotnet tool list failed: $LASTEXITCODE" }
-    if ($wixList -notmatch 'wix') { throw "wix not found in dotnet global tools: $wixList" }
+    # $wixList is an array of lines: -notmatch would return the lines without 'wix' (never empty), so test for a match.
+    if (-not ($wixList -match '^\s*wix\s')) { throw "wix not found in dotnet global tools: $($wixList -join "`n")" }
     Write-Host "WiX global tool: $($wixList | Select-String 'wix')"
 
     # Verify GOTOOLCHAIN=local so go never downloads a different toolchain.
@@ -37,15 +38,18 @@ try {
 
     # Build a minimal WiX v5 MSI inside a derived image to verify the full WiX toolchain works.
     # Uses PowerShell to write the .wixproj and .wxs files, then dotnet build to compile them.
+    # The XML attributes use single quotes (doubled inside the PowerShell strings): docker passes each RUN line through
+    # Windows command-line parsing, which strips double quotes.
     Build-Derived $smokeImage @'
 FROM __IMAGE__
 WORKDIR C:/users/containeruser/wix-smoke
 SHELL ["pwsh","-NoLogo","-NoProfile","-Command","$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';"]
-RUN Set-Content smoke.wixproj '<Project Sdk="WixToolset.Sdk/5.0.2"><PropertyGroup><OutputName>smoke</OutputName></PropertyGroup></Project>'
-RUN Set-Content smoke.wxs '<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"><Package Name="Smoke" Version="1.0.0" Manufacturer="SmokeTest" UpgradeCode="a1b2c3d4-e5f6-7890-abcd-ef1234567890"><MajorUpgrade DowngradeErrorMessage="A newer version is already installed."/><Feature Id="Main"/></Package></Wix>'
+RUN Set-Content smoke.wixproj '<Project Sdk=''WixToolset.Sdk/5.0.2''><PropertyGroup><OutputName>smoke</OutputName></PropertyGroup></Project>'
+RUN Set-Content smoke.wxs '<Wix xmlns=''http://wixtoolset.org/schemas/v4/wxs''><Package Name=''Smoke'' Version=''1.0.0'' Manufacturer=''SmokeTest'' UpgradeCode=''a1b2c3d4-e5f6-7890-abcd-ef1234567890''><MajorUpgrade DowngradeErrorMessage=''A newer version is already installed.''/><Feature Id=''Main''/></Package></Wix>'
 RUN dotnet build smoke.wixproj
 '@
-    $msiCheck = docker run --rm $smokeImage "dir smoke.msi"
+    # The WiX SDK writes the MSI under bin\, so search for it
+    $msiCheck = docker run --rm $smokeImage "dir /s /b smoke.msi"
     if ($LASTEXITCODE) { throw "minimal MSI not found after build: $msiCheck" }
     Write-Host "Minimal WiX MSI built: $($msiCheck | Select-String 'smoke.msi')"
 

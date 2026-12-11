@@ -35,6 +35,25 @@ Nanoserver has no PowerShell. Use cmd syntax inside the container (`%VAR%`, `&&`
 
 Find the image's tools in the Dockerfile's `ENV` and `RUN` lines. For each, run its version command, record pass or fail, and check the version matches the `ENV` pin. A missing PHP extension usually means a bad `extension_dir` or a missing `vcruntime140.dll`.
 
+## Images that run PowerShell
+
+A smoke test that only runs `pwsh` at the top level misses a whole class of bugs. Also start a `pwsh` from inside another one, the way a runner's `shell: pwsh` step or a script calling `pwsh -File` does. Inheriting `PSModulePath` is what triggers PowerShell 7.7's crash on Nano Server ltsc2019 and ltsc2022 ([PowerShell/PowerShell#28635](https://github.com/PowerShell/PowerShell/issues/28635)):
+
+```pwsh
+docker run --rm -e PSModulePath=C:\Modules <image> pwsh -NoProfile -Command '"started"'
+```
+
+Anything but `started` is a failure. Test ltsc2019 and ltsc2022, not just ltsc2025: ltsc2025 doesn't have this bug.
+
+## The runner image with real jobs
+
+The smoke test can't show that runners register and take jobs. When asked to test that, for example several runners in one container:
+
+- Start the container with `nano-server/nano-server-gh-runner/run-runner.ps1`, using a unique name prefix and **only** a throwaway label such as `-Labels multi-test`, so normal CI jobs can't land on it.
+- Run the jobs from a throwaway branch whose workflow is `on: push` and `runs-on: [self-hosted, multi-test]`, with a matrix wide enough to occupy each runner, and a `Start-Sleep` so the jobs overlap.
+- Never print the job's environment into the log: the repository is public. To see it, write it to a file inside the container (`set > C:\stepenv.txt`) and read only the values you need with `docker exec`.
+- Afterwards, remove the container, delete the runner registrations (`gh api -X DELETE repos/<repo>/actions/runners/<id>`), and delete the branch.
+
 ## Optional deeper test
 
 If asked, scaffold a Laravel app in the container (`laravel new demo --no-interaction`) and start `php artisan serve --host 0.0.0.0` with `-p 8000:8000`. Windows containers don't expose ports on `localhost` on every host. If `localhost` fails, use the IP from `docker inspect`.

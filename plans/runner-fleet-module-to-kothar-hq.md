@@ -14,7 +14,10 @@ The `RunnerFleet` PowerShell module lives in its own public repository, `kothar-
 - What stays tied to windows-nano-demos: `ci/runner-fleet/fleet.psd1`, the wrappers (`Start-RunnerFleet.ps1` and the rest), the `Compose files` workflow that tests on the self-hosted host, the runner image `nano-server/nano-server-gh-runner/` with its job-started disk hook, and the Python convention tests in `tests/test_compose.py`.
 - kothar-hq exists, and the owner is an admin. Its repositories include `repo-template`, `host-container-capabilities` and `plans`. `repo-template` brings markdownlint, categorized ADRs (`OP-`, `BIZ-`, `SEC-`, `PLT-` under `docs/adr/<category>/`, which must be `Accepted` on `main`), `scripts/validate-adrs.py`, issue and PR templates, `plans/`, and agents for planning, ADRs, workflow, Markdown and code review. `host-container-capabilities` is the precedent for a released package: MIT, `SECURITY.md` with private vulnerability reporting, `CODEOWNERS`, Dependabot, `CHANGELOG.md`, and a release workflow that publishes when a merged pull request changes the version.
 - windows-nano-demos has no licence file. The module name `RunnerFleet` is free on the PowerShell Gallery (checked 2026-12-10).
-- Open PR #94 (`fleet/configurable-runners`) touches the same files.
+- Issue #91 plans several runners in one container and more runner settings; open PR #94 (`fleet/configurable-runners`) implements its first four items. #94 is two changes in one:
+  - **Runner image** (`nano-server/nano-server-gh-runner/`): `RUNNER_COUNT`, `RUNNER_GROUP`, `RUNNER_WORKDIR`, `RUNNER_EPHEMERAL`, `RUNNER_DISABLE_UPDATE`, `RUNNER_NO_DEFAULT_LABELS`, the supervisor that restarts a runner that exits, `start.ps1 -Mode Plan|Prepare`, `run-runner.ps1 -Count`, the smoke test, and ADR 0019. None of it depends on the module.
+  - **Fleet** (`ci/runner-fleet/`): `-RunnersPerContainer`, `-Labels` and `-DisableUpdate` on the old start scripts, and `Stop-ActionRunners.ps1` waiting for every runner in a container. These edit the loose scripts and compose files that the stack moved into the module and rewrote around `fleet.psd1`, so they can't be rebased, only rewritten.
+  - Both #94 and #113 add `RUNNER_GROUP` to `start.ps1`.
 
 ## Decisions
 
@@ -40,13 +43,20 @@ The `RunnerFleet` PowerShell module lives in its own public repository, `kothar-
    - `SEC-0001`: the security model (fork guard, persistent runners, run-time tokens, the `Prefix` bound).
 
    They are written as `Accepted` before they reach `main`, as the template requires. ADR: **"The runner fleet module lives in kothar-hq/windows-runner-fleet and is consumed as a pinned release"** (ADR 0023 here) records the move and points 0015, 0021 and 0022 at their successors.
+9. **#91 and #94 split along the same line as the module.**
+   - **The image half stays here and ships.** Fewer containers and more than five jobs a host are worth it, even though an extra runner saves little memory. It is rebased onto #113 as a new stacked PR, drops its own `RUNNER_GROUP` in favour of #113's, and keeps ADR 0019. The image's contract (decision 3) gains `RUNNER_COUNT` and the other settings, so the module can rely on them.
+   - **The fleet half moves to the new repository and is rewritten in the module,** not in the loose scripts: `Runner.PerContainer`, `Runner.DisableUpdate` and `Runner.Ephemeral` in the configuration schema (`Runner.Labels` already exists after #113), passed through `compose/`, and `Stop-ActionRunner` draining every runner in a container. It lands after the first release, so the extracted history and `0.3.0` match what this repository runs today.
+   - **#91's later items go with the half they belong to.** "Any number of containers" (one Compose service with `--scale`) and "ephemeral runners with just-in-time configs" (a host-side supervisor) are fleet work and become issues in the new repository, unscheduled. `RUNNER_EPHEMERAL` in the image is the building block for the second. "Per-repository settings in one file" is done by `fleet.psd1` (ADR 0022). "Try it on the host" is done twice: once for the image here, once for the fleet setting there.
+   - **#94 is closed** with a link to its replacements, and **#91 is closed** once the image half merges and its fleet items are filed in the new repository, each issue linking back.
 
 ## Plan
 
 ### Phase 0: Decisions the owner makes
 
 - [ ] **Owner**: confirm the repository name, public visibility, the MIT licence, and who holds the PowerShell Gallery account (two-factor authentication on). Accept: answers recorded on this plan's PR.
-- [ ] **Owner**: merge or close PR #94, and merge the module stack (`fleet/disk-size-check` … `fleet/generic-module`). Accept: `ci/runner-fleet/RunnerFleet/` is on `main` and #94 is no longer open.
+- [ ] **Owner**: merge the module stack (`fleet/disk-size-check` … `fleet/generic-module`). Accept: `ci/runner-fleet/RunnerFleet/` is on `main`.
+- [ ] **container-author**: split #94 (decision 9). Open a new PR with only the image half, stacked on `fleet/generic-module` (#113) and retargeted as the stack merges (the `pr-shepherd` skill), without its own `RUNNER_GROUP` change, and close #94 with links to it and to the fleet issue. Accept: the new PR touches nothing under `ci/runner-fleet/`, its smoke test passes for every Windows version, and #94 is closed.
+- [ ] **Owner**: on the host, run `./nano-server/nano-server-gh-runner/run-runner.ps1 -Name "$env:COMPUTERNAME-multi" -Count 2 -Labels multi-test` with the image from that PR, check both runners come online and each takes a job, then remove them. Accept: noted on the PR before it merges.
 
 ### Phase 1: Get the module ready to leave
 
@@ -102,12 +112,20 @@ The `RunnerFleet` PowerShell module lives in its own public repository, `kothar-
 - [ ] **Owner**: on the host, run `./ci/runner-fleet/Start-RunnerFleet.ps1 -WhatIf`, then `./ci/runner-fleet/Start-RunnerFleet.ps1`. The compose files are unchanged, so `compose up` leaves the running containers as they are. Accept: the `-WhatIf` output names the same five runners, project and network as before, `docker ps` shows no recreated runner, and the next workflow run passes.
 - [ ] **governance**: audit both repositories for links, ADR references, and agents or skills that still name the old paths. Accept: a gap report with nothing above "low".
 
+### Phase 7: #91's fleet work in the new repository
+
+- [ ] **planning**: file issues in `kothar-hq/windows-runner-fleet` for several runners per container (the fleet half of #94), any number of containers with `--scale`, and ephemeral runners with just-in-time configs, each linking to #91 and #94. Then close #91 here, once the image half has merged. Accept: three issues exist there, and #91 is closed with links to them.
+- [ ] **powershell-author**: `Runner.PerContainer` (1 to 16, default 1), `Runner.DisableUpdate` and `Runner.Ephemeral` in the schema, `Get-FleetConfig`, `Test-FleetConfig` and the compose files, with `Stop-ActionRunner` waiting for every runner in a container before it stops the container. Accept: Pester passes, including a drain test with two runners in one container, and `compose config` shows `RUNNER_COUNT` for each service.
+- [ ] **powershell-author**: after `compose up`, the module counts the runners that registered and fails, naming the image, if there are fewer than `Runner.PerContainer` times the container count (an image too old for `RUNNER_COUNT` registers one). `Test-FleetCompose` does the same check. Accept: a Pester test with a mocked one-runner image fails with that message.
+- [ ] **cicd-engineer**: in windows-nano-demos, move the pin to the release that has it. `fleet.psd1` stays at one runner per container: the 4-core host is limited by CPU and disk, not by containers (#90). Accept: the `Compose files` workflow is green on the host with the new pin.
+
 ## Risks
 
 - **Supply chain: the module runs as administrator with the Docker pipe.** Mitigation: windows-nano-demos pins a SHA-256, not just a version. Gallery publishing needs the owner's approval in the `release` environment, and the Gallery account has two-factor authentication. Authenticode signing is a later step.
 - **Secrets in the extracted history.** Mitigation: the gitleaks scan in Phase 3 runs before the first push, and the extraction keeps only the module's paths.
 - **Changes land in both places during the move.** Mitigation: the Phase 1 freeze, and Phase 5 deletes the in-tree copy in the same PR that switches to the release.
-- **PR #94 conflicts with the module stack.** Mitigation: Phase 0 resolves it before the freeze.
+- **PR #94 conflicts with the module stack.** Mitigation: Phase 0 splits it before the freeze. The image half no longer touches the fleet, and the fleet half is rewritten in the new repository (decision 9).
+- **A configuration asks for several runners per container on an image that can't run them.** An older image ignores `RUNNER_COUNT` and registers one runner, so the fleet silently has fewer runners than configured. Mitigation: the module counts registered runners after it starts the fleet and fails when there are fewer than configured (Phase 7), and the README names the minimum image version for `Runner.PerContainer` greater than 1.
 - **The new repository loses the real-host test.** Mitigation: hosted `windows-2025` runs the end-to-end test, and windows-nano-demos' `Compose files` workflow tests each version on the host before its pin moves.
 - **A public module invites unsafe setups, such as self-hosted runners on public repositories.** Mitigation: the README's security section comes first, the defaults are conservative, and `SEC-0001` records the model.
 - **Licence.** windows-nano-demos has none, so the module has no explicit grant today. Mitigation: the owner confirms MIT in Phase 0, before anything is public.
@@ -118,10 +136,12 @@ The `RunnerFleet` PowerShell module lives in its own public repository, `kothar-
 
 | Agent | Tasks |
 | --- | --- |
-| Owner (by hand) | Phase 0 decisions, merging the stack and #94, creating the repository, the `release` environment and Gallery key, approving releases, the host cut-over |
-| `powershell-author` | `SchemaVersion`, the packable manifest, analyzer rules in the new repository, `Install-RunnerFleet.ps1` |
+| Owner (by hand) | Phase 0 decisions, merging the stack, the several-runners host test, creating the repository, the `release` environment and Gallery key, approving releases, the host cut-over |
+| `container-author` | The image half of #94 |
+| `planning` | The #91 issues in the new repository |
+| `powershell-author` | `SchemaVersion`, the packable manifest, analyzer rules in the new repository, `Install-RunnerFleet.ps1`, `Runner.PerContainer` and draining |
 | `python-author` | Splitting `tests/test_compose.py`, the moved compose tests, the installer pin test, `check_versions.py` |
-| `cicd-engineer` | History extraction, the gitleaks scan, the import PR, docs pointing at the new repository |
+| `cicd-engineer` | History extraction, the gitleaks scan, the import PR, docs pointing at the new repository, the pin move for `Runner.PerContainer` |
 | `workflow-author` | The new repository's `ci.yml` and `release.yml`, windows-nano-demos' `Compose files` workflow |
 | `adr` | ADR 0023 here; `PLT-0001`, `PLT-0002`, `OP-0002`, `OP-0003`, `SEC-0001` there |
 | `markdown-reviewer`, `markdown-fixer` | The new repository's README, `SECURITY.md`, `CHANGELOG.md` and `LICENSE` |

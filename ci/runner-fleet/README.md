@@ -88,7 +88,7 @@ The CI test uses `172.31.251.0/24` and a `ci-compose-<run id>` project, so it ne
 
 ## Runners
 
-- Same image, process isolation and docker pipe as before (`windows-nano-gh-runner:2022` by default, `-RunnerImage` to change).
+- The image is `docker.io/zippy1981/windows-nano-gh-runner:2022`, the one the image refresh publishes from `main` (`Runner.Image` in `fleet.psd1`, `-RunnerImage` to change for one run). Pull it before starting or updating the fleet: `Start-RunnerFleet.ps1` doesn't pull, and refuses to start without the image. Process isolation and the docker pipe are as before.
 - Registration names stay `<COMPUTERNAME>-nano` and `-nano2` … `-nano5`. The runners register with `--replace`, so GitHub keeps the same five.
 - Compose names the containers `windows-nano-ci-runner1-1` and so on, so they never clash with the old `DEARING-HP-Z-nano*` containers.
 - Each runner starts only after the cache is healthy. A runner that is recreated, for example after an image change, registers again with the token `Start-RunnerFleet.ps1` supplies. Run that script, not raw `compose up`.

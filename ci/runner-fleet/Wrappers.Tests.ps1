@@ -59,7 +59,7 @@ Describe 'fleet.psd1' {
         $script:repo.Project | Should -Be 'windows-nano-ci'
         $script:repo.RunnerNames | Should -Be @('HOST-nano', 'HOST-nano2', 'HOST-nano3', 'HOST-nano4', 'HOST-nano5')
         $script:repo.RunnerCount | Should -Be 5
-        $script:repo.RunnerImage | Should -Be 'windows-nano-gh-runner:2022'
+        $script:repo.RunnerImage | Should -Be 'docker.io/zippy1981/windows-nano-gh-runner:2022'
         $script:repo.RunnerLabels | Should -Be 'nanoserver,docker'
         $script:repo.NetworkName | Should -Be 'windows-nano-ci'
         $script:repo.Subnet | Should -Be '172.31.250.0/24'

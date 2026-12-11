@@ -27,9 +27,9 @@ BeforeAll {
     }
 
     function Invoke-Sweep {
-        param([hashtable]$Parameters = @{})
+        param([string[]]$TagLike = @('windows-*:ci-*', 'go-smoke-*:*'), [switch]$DryRun)
         $global:LASTEXITCODE = 0
-        $null = & $script:script -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12 @Parameters 6>&1 3>&1
+        $null = & $script:script -TagLike $TagLike -OlderThanHours 12 -WhatIf:$DryRun 6>&1 3>&1
     }
 }
 
@@ -107,18 +107,28 @@ Describe 'Remove-DockerArtifacts' {
             Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-free' }
         }
 
-        It 'never touches <Image>' -ForEach @(
-            @{ Image = 'zippy1981/windows-nano-go:ci-2025-old' }
+        It 'never touches <Image>, even when a pattern matches it' -ForEach @(
+            @{ Image = 'zippy1981/nanoserver-base:ci-2025-old' }
             @{ Image = 'zippy1981/nanoserver-base:ltsc2025' }
             @{ Image = 'mcr.microsoft.com/windows/nanoserver:ltsc2025-amd64' }
             @{ Image = 'windows-nano-gh-runner:ci-2022' }
+            @{ Image = 'DEARING-HP-Z-nano1:ci-2022' }
             @{ Image = 'windows-nano-artifact-cache:2025' }
             @{ Image = 'windows-nano-artifact-cache:dev2025' }
-            @{ Image = 'windows-nano-go:2025' }
-            @{ Image = 'windows-nano-go:<none>' }
+            @{ Image = 'nanoserver-base:<none>' }
         ) {
             Use-FakeHost -Image @(Get-FakeImage 'e1' $Image 1000)
-            Invoke-Sweep -Parameters @{ TagLike = '*:*' }
+            Invoke-Sweep -TagLike '*:*'
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'leaves <Image> alone: the patterns do not match it' -ForEach @(
+            @{ Image = 'nanoserver-base:2025' }
+            @{ Image = 'nanoserver-base:ltsc2025-pwsh' }
+            @{ Image = 'cgo-exp-hello:1' }
+        ) {
+            Use-FakeHost -Image @(Get-FakeImage 'e2' $Image 1000)
+            Invoke-Sweep
             Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
         }
 
@@ -132,9 +142,9 @@ Describe 'Remove-DockerArtifacts' {
             Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-old' }
         }
 
-        It 'removes nothing with -WhatIf' {
+        It 'removes nothing on a dry run (-WhatIf)' {
             Use-FakeHost -Image @(Get-FakeImage 'g1' 'windows-nano-go:ci-2025-old' 100)
-            Invoke-Sweep -Parameters @{ WhatIf = $true }
+            Invoke-Sweep -DryRun
             Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
         }
 

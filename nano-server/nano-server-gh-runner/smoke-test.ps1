@@ -29,6 +29,9 @@ if ($env:ACTIONS_RUNNER_HOOK_JOB_STARTED -ne 'C:\actions-runner\job-started.ps1'
 if ($LASTEXITCODE) { throw "disk hook failed a tiny threshold: $LASTEXITCODE" }
 $low = & $env:ACTIONS_RUNNER_HOOK_JOB_STARTED -ProbePath C:\ -MinFreeGB 1000000000
 if ($LASTEXITCODE -ne 1 -or -not ($low -match '::error title=Not enough disk space')) { throw "disk hook passed an impossible threshold: $low" }
+# In the warning band: a warning level above the real free space and a minimum below it warns and still passes.
+$inBand = & $env:ACTIONS_RUNNER_HOOK_JOB_STARTED -ProbePath C:\ -MinFreeGB 0.001 -WarnFreeGB 1000000000
+if ($LASTEXITCODE -ne 0 -or -not ($inBand -match '::warning title=Low disk space::')) { throw "disk hook didn't warn in the warning band: $LASTEXITCODE $inBand" }
 'disk hook ok'
 
 # One runner by default, in the image's own folder, with the default labels and nothing optional

@@ -37,6 +37,18 @@ A named volume is a folder under `DockerRootDir\volumes`, so `GetDiskFreeSpaceEx
 - The check adds about a second to the start of each job: PowerShell compiles the `GetDiskFreeSpaceEx` call.
 - A compose healthcheck isn't used. Docker doesn't take an unhealthy container out of service, so it would only add noise, and the hook already stops the jobs.
 
+## Amendment, 2026-12-11: a warning level before the minimum
+
+On 2026-12-11 the host's disk went to 0 bytes. The first sign anyone saw was failing jobs, because the hook only spoke at the minimum. The hook now also has a warning level, `FLEET_WARN_FREE_GB` (default 40, `-WarnFreeGB`), parsed and validated like `FLEET_MIN_FREE_GB`.
+
+- Free space below the warning level but at least the minimum: the hook emits `::warning title=Low disk space` and the job runs (exit 0).
+- Below the minimum: the `::error` and exit 1 are unchanged, and the warning isn't emitted as well.
+- `FLEET_WARN_FREE_GB=0` turns the warning off. A level at or below the minimum leaves no warning band, only the error. A value that isn't a number fails the job with `::error title=Bad FLEET_WARN_FREE_GB`.
+- `FLEET_MIN_FREE_GB=0` still turns the whole check off.
+- The fleet scripts and compose files don't pass `FLEET_WARN_FREE_GB` on yet, so fleet runners use the default until they do.
+
+The warning only helps if someone reads job annotations. It is a nudge, not an alert.
+
 ## Alternatives considered
 
 - **Measure the container's own `C:`.** It is the sandbox, not the host, as the table shows.

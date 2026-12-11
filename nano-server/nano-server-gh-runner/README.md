@@ -43,6 +43,7 @@ Optional environment variables:
 | `RUNNER_DISABLE_UPDATE` | off | `1`: the runner doesn't update itself. GitHub stops sending jobs to a runner about 30 days after a newer one is released, so rebuild the image before then. |
 | `RUNNER_NO_DEFAULT_LABELS` | off | `1`: don't add `self-hosted`, `Windows` and `X64` |
 | `FLEET_MIN_FREE_GB` | `20` | The least free space, in GB, on the host's Docker data-root drive a job may start with. `0` turns the check off. See [Disk-space check](#disk-space-check). |
+| `FLEET_WARN_FREE_GB` | `40` | Below this much free space, in GB, a job still runs but gets a `Low disk space` warning annotation. `0` turns the warning off. A value at or below `FLEET_MIN_FREE_GB` leaves no warning band. See [Disk-space check](#disk-space-check). |
 
 The runner registers on first start. The registration stays in the container, so `docker restart` reuses it without a new token. `docker rm` loses it. Run `run-runner.ps1` again to register a fresh one (`--replace` reuses the same name).
 
@@ -51,6 +52,16 @@ The runner registers on first start. The registration stays in the container, so
 ## Disk-space check
 
 The image sets `ACTIONS_RUNNER_HOOK_JOB_STARTED` to `job-started.ps1`, so the runner runs it before every job ([ADR 0021](../../docs/adr/0021-runners-check-free-disk-space-before-every-job.md)). It fails the job with an `::error` annotation when the host's Docker data-root drive has less than `FLEET_MIN_FREE_GB` free. It never deletes anything.
+
+Before that point it warns. With less than `FLEET_WARN_FREE_GB` free (default 40) but at least `FLEET_MIN_FREE_GB`, the job runs and gets a `::warning title=Low disk space` annotation that says how much is free and where jobs start failing, so the disk gets attention before jobs fail:
+
+| Free space | Output | Exit |
+| --- | --- | --- |
+| At least `FLEET_WARN_FREE_GB` | `Disk check: ...` line | 0 |
+| Below `FLEET_WARN_FREE_GB`, at least `FLEET_MIN_FREE_GB` | `::warning title=Low disk space::...` | 0 |
+| Below `FLEET_MIN_FREE_GB` | `::error title=Not enough disk space::...` only | 1 |
+
+`FLEET_WARN_FREE_GB=0` turns the warning off, and a warning level at or below the minimum leaves only the error. A value that isn't a number fails the job with `::error title=Bad FLEET_WARN_FREE_GB`, like a bad `FLEET_MIN_FREE_GB`. The fleet's compose files don't pass `FLEET_WARN_FREE_GB` on yet, so a fleet runner uses the default 40 unless its environment sets it.
 
 The container's own `C:` is a 127 GB sandbox and says nothing about the host, so the hook reads the free space of a named volume mounted at `C:\fleet-disk-probe` (`FLEET_DISK_PROBE` changes the path). Named volumes live under Docker's data root on the host. The [runner fleet](../../ci/runner-fleet/README.md)'s compose files mount one. With plain `docker run`, add `-v fleet-disk-probe:C:\fleet-disk-probe:ro`. Without it the hook only warns.
 

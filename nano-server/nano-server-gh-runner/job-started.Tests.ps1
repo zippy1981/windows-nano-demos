@@ -29,14 +29,14 @@ BeforeAll {
 
 Describe 'job-started.ps1' {
     BeforeEach {
-        Remove-Item Env:FLEET_MIN_FREE_GB, Env:FLEET_DISK_PROBE -ErrorAction SilentlyContinue
+        Remove-Item Env:FLEET_MIN_FREE_GB, Env:FLEET_WARN_FREE_GB, Env:FLEET_DISK_PROBE -ErrorAction SilentlyContinue
     }
 
     Context 'with enough space' {
         BeforeEach { Mock Get-FreeSpaceByte { 25GB } }
 
         It 'passes above the threshold and says how much is free' {
-            Invoke-Hook @{ MinFreeGB = '20' }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '20' }
             $script:exitCode | Should -Be 0
             $script:output | Should -Match 'Disk check: 25 GB free .*minimum 20 GB'
             $script:output | Should -Not -Match '::error'
@@ -77,6 +77,122 @@ Describe 'job-started.ps1' {
             Mock Get-FreeSpaceByte { 1GB }
             Invoke-Hook @{ MinFreeGB = '1.5' }
             $script:exitCode | Should -Be 1
+        }
+    }
+
+    Context 'the warning band' {
+        It 'says nothing extra above both thresholds' {
+            Mock Get-FreeSpaceByte { 45GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '40' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Match '^Disk check: 45 GB free'
+            $script:output | Should -Not -Match '::(warning|error)'
+        }
+
+        It 'passes exactly at the warning level without warning' {
+            Mock Get-FreeSpaceByte { 40GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '40' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Not -Match '::warning'
+        }
+
+        It 'warns and lets the job run between the minimum and the warning level' {
+            Mock Get-FreeSpaceByte { 30.5GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '40' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -BeExactly "::warning title=Low disk space::30.5 GB free on the runner host's Docker data-root drive, below the warning level of 40 GB (FLEET_WARN_FREE_GB). Jobs start failing below 20 GB."
+        }
+
+        It 'warns at exactly the minimum' {
+            Mock Get-FreeSpaceByte { 20GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '40' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Match '^::warning title=Low disk space::20 GB free'
+        }
+
+        It 'defaults the warning level to 40 GB' {
+            Mock Get-FreeSpaceByte { 39GB }
+            Invoke-Hook @{ MinFreeGB = '20' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Match 'warning level of 40 GB'
+        }
+
+        It 'gives only the error below the minimum, not the warning too' {
+            Mock Get-FreeSpaceByte { 10GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '40' }
+            $script:exitCode | Should -Be 1
+            $script:output | Should -Match '^::error title=Not enough disk space::'
+            $script:output | Should -Not -Match '::warning'
+        }
+
+        It 'turns the warning off with 0' {
+            Mock Get-FreeSpaceByte { 25GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '0' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Not -Match '::warning'
+        }
+
+        It 'has no warning band when the warning level is <Warn> and the minimum 20' -ForEach @(
+            @{ Warn = '20' }
+            @{ Warn = '10' }
+        ) {
+            Mock Get-FreeSpaceByte { 15GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = $Warn }
+            $script:exitCode | Should -Be 1
+            $script:output | Should -Match '^::error title=Not enough disk space::'
+            $script:output | Should -Not -Match '::warning'
+        }
+
+        It 'does not warn above the minimum when the warning level is below it' {
+            Mock Get-FreeSpaceByte { 25GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '15' }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Not -Match '::warning'
+        }
+
+        It 'fails on a warning level of <Value>' -ForEach @(
+            @{ Value = 'forty' }
+            @{ Value = '-5' }
+            @{ Value = 'NaN' }
+            @{ Value = 'Infinity' }
+        ) {
+            Mock Get-FreeSpaceByte { 25GB }
+            Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = $Value }
+            $script:exitCode | Should -Be 1
+            $script:output | Should -Match '::error title=Bad FLEET_WARN_FREE_GB::'
+            Should -Invoke Get-FreeSpaceByte -Times 0
+        }
+
+        It 'parses the warning level with the invariant culture' {
+            Mock Get-FreeSpaceByte { 30GB }
+            $previous = [Globalization.CultureInfo]::CurrentCulture
+            try {
+                [Globalization.CultureInfo]::CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
+                Invoke-Hook @{ MinFreeGB = '20'; WarnFreeGB = '35.5' }
+            }
+            finally {
+                [Globalization.CultureInfo]::CurrentCulture = $previous
+            }
+            $script:exitCode | Should -Be 0
+            $script:output | Should -Match 'warning level of 35\.5 GB'
+        }
+
+        It 'reads the warning level from FLEET_WARN_FREE_GB' {
+            Mock Get-FreeSpaceByte { 30GB }
+            $env:FLEET_WARN_FREE_GB = '50'
+            $global:LASTEXITCODE = 0
+            $out = (& $script:hook -ProbePath $TestDrive -MinFreeGB 20) -join "`n"
+            $LASTEXITCODE | Should -Be 0
+            $out | Should -Match 'warning level of 50 GB'
+        }
+
+        It 'fails on a bad FLEET_WARN_FREE_GB from the environment' {
+            Mock Get-FreeSpaceByte { 30GB }
+            $env:FLEET_WARN_FREE_GB = 'lots'
+            $global:LASTEXITCODE = 0
+            $out = (& $script:hook -ProbePath $TestDrive -MinFreeGB 20) -join "`n"
+            $LASTEXITCODE | Should -Be 1
+            $out | Should -Match '::error title=Bad FLEET_WARN_FREE_GB::'
         }
     }
 

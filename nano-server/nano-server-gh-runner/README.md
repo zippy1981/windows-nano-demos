@@ -32,18 +32,48 @@ docker run -d --name runner --restart unless-stopped --isolation=process `
 
 Optional environment variables:
 
-- `RUNNER_NAME`: defaults to the container's host name
-- `FLEET_MIN_FREE_GB`: the least free space, in GB, on the host's Docker data-root drive a job may start with. Defaults to 20, and 0 turns the check off. See below.
-- `RUNNER_LABELS`: extra labels, defaults to `nanoserver,docker`. GitHub adds `self-hosted`, `Windows` and `X64` itself.
-- `RUNNER_GROUP`: an organization runner group to join. Empty or unset means the default group.
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `RUNNER_NAME` | the container's host name | Registration name |
+| `RUNNER_LABELS` | `nanoserver,docker` | Extra labels. GitHub adds `self-hosted`, `Windows` and `X64` itself. |
+| `RUNNER_COUNT` | `1` | Runners in this container, 1 to 16. See [Several runners in one container](#several-runners-in-one-container). |
+| `RUNNER_GROUP` | none | Organization runner group to join. Empty or unset means the default group. |
+| `RUNNER_WORKDIR` | `_work` | Work folder, relative to each runner's folder |
+| `RUNNER_EPHEMERAL` | off | `1`: each runner takes one job, then unregisters. The container exits when all are done, so whatever starts it has to supply a fresh token each time. Don't combine it with `--restart`. |
+| `RUNNER_DISABLE_UPDATE` | off | `1`: the runner doesn't update itself. GitHub stops sending jobs to a runner about 30 days after a newer one is released, so rebuild the image before then. |
+| `RUNNER_NO_DEFAULT_LABELS` | off | `1`: don't add `self-hosted`, `Windows` and `X64` |
+| `FLEET_MIN_FREE_GB` | `20` | The least free space, in GB, on the host's Docker data-root drive a job may start with. `0` turns the check off. See [Disk-space check](#disk-space-check). |
 
 The runner registers on first start. The registration stays in the container, so `docker restart` reuses it without a new token. `docker rm` loses it. Run `run-runner.ps1` again to register a fresh one (`--replace` reuses the same name).
+
+`start.ps1 -Mode Plan` prints the runners and `config.cmd` options the environment asks for, as JSON, without a token and without changing anything.
 
 ## Disk-space check
 
 The image sets `ACTIONS_RUNNER_HOOK_JOB_STARTED` to `job-started.ps1`, so the runner runs it before every job ([ADR 0021](../../docs/adr/0021-runners-check-free-disk-space-before-every-job.md)). It fails the job with an `::error` annotation when the host's Docker data-root drive has less than `FLEET_MIN_FREE_GB` free. It never deletes anything.
 
 The container's own `C:` is a 127 GB sandbox and says nothing about the host, so the hook reads the free space of a named volume mounted at `C:\fleet-disk-probe` (`FLEET_DISK_PROBE` changes the path). Named volumes live under Docker's data root on the host. The [runner fleet](../../ci/runner-fleet/README.md)'s compose files mount one. With plain `docker run`, add `-v fleet-disk-probe:C:\fleet-disk-probe:ro`. Without it the hook only warns.
+
+## Several runners in one container
+
+A GitHub Actions runner takes one job at a time. A container takes several jobs at once by running several runners, with `RUNNER_COUNT`, or `run-runner.ps1 -Count`:
+
+```pwsh
+./run-runner.ps1 -Name "$env:COMPUTERNAME-multi" -Count 3
+```
+
+- The first runner registers as `RUNNER_NAME`, and the others as `RUNNER_NAME-2`, `RUNNER_NAME-3` and so on. One registration token registers all of them.
+- Each runner has its own folder (`C:\actions-runner-1`, `C:\actions-runner-2` …) with its own registration, `_work` and `_diag`. Its `bin` and `externals` are junctions to `C:\actions-runner`, which is 246 MB and then runs nothing itself, so a runner costs no disk space.
+- Each runner updates itself on its own. The runner's updater downloads the new version into the runner's folder and points the junction at it, so the shared folder never changes under a running job.
+- A runner that exits is started again after a few seconds. The other runners keep their jobs.
+- All the runners write to the one container log.
+
+What to weigh up:
+
+- **It saves little memory.** An idle runner container uses about 45 MB. The gain is fewer containers to start, name and watch.
+- **The jobs share a container.** They share `C:\`, the user profile and the temp folder, so a job can see and break another job's files. Separate containers keep those apart. Either way, every job shares the host's docker daemon.
+- **Stopping the container stops every runner in it,** including any job one of them is running. The runner fleet doesn't start several runners per container yet; draining all of a container's runners comes with that setting (`Runner.PerContainer`, planned in [#91](https://github.com/zippy1981/windows-nano-demos/issues/91)). Until then, use `RUNNER_COUNT` only with `run-runner.ps1` or your own `docker run`, and wait for the runners to go idle before you stop the container.
+- **Lowering `RUNNER_COUNT` leaves registrations behind.** Remove the extra runners under the repository's **Settings → Actions → Runners**.
 
 ## Security
 

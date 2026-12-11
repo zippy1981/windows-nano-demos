@@ -33,6 +33,8 @@ $ErrorActionPreference = 'Stop'
 
 $report = Join-Path $OutDirectory 'docker-storage-report.txt'
 $csv = Join-Path $OutDirectory 'orphaned-layers.csv'
+# Read here, outside the script block below, which PSScriptAnalyzer's unused-parameter rule doesn't look inside
+$root = $DockerRoot
 
 function Get-FolderGB([string] $Path) {
     $bytes = (Get-ChildItem $Path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
@@ -43,7 +45,7 @@ function Get-FolderGB([string] $Path) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     "=== $(Get-Date -Format s)  elevated: $($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
     '=== Free space'
-    $drive = Get-PSDrive ($DockerRoot.Substring(0, 1))
+    $drive = Get-PSDrive ($root.Substring(0, 1))
     '{0}: {1:N1} GB free of {2:N1} GB' -f $drive.Name, ($drive.Free / 1GB), (($drive.Used + $drive.Free) / 1GB)
 
     '=== dockerd processes (more than one means an old daemon is still exiting)'
@@ -59,11 +61,11 @@ function Get-FolderGB([string] $Path) {
     else { 'handle.exe not found (winget install Microsoft.Sysinternals.Handle)' }
 
     '=== Folders under the Docker root'
-    Get-ChildItem $DockerRoot -Directory | ForEach-Object { [pscustomobject]@{ Folder = $_.Name; GB = Get-FolderGB $_.FullName } } |
+    Get-ChildItem $root -Directory | ForEach-Object { [pscustomobject]@{ Folder = $_.Name; GB = Get-FolderGB $_.FullName } } |
         Sort-Object GB -Descending | Format-Table -AutoSize | Out-String
 
     '=== Orphaned layer folders'
-    $layerdb = Join-Path $DockerRoot 'image\windowsfilter\layerdb'
+    $layerdb = Join-Path $root 'image\windowsfilter\layerdb'
     $referenced = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($file in @(Get-ChildItem (Join-Path $layerdb 'sha256') -Recurse -Filter cache-id -ErrorAction SilentlyContinue) +
         @(Get-ChildItem (Join-Path $layerdb 'mounts') -Recurse -Include mount-id, init-id -ErrorAction SilentlyContinue)) {
@@ -71,7 +73,7 @@ function Get-FolderGB([string] $Path) {
     }
     "layer folders referenced by images and containers: $($referenced.Count)"
     $cutoff = (Get-Date).AddHours(-3)
-    $folders = @(Get-ChildItem (Join-Path $DockerRoot 'windowsfilter') -Directory)
+    $folders = @(Get-ChildItem (Join-Path $root 'windowsfilter') -Directory)
     $orphans = @(foreach ($d in $folders) {
             if ($referenced.Contains(($d.Name -replace '-removing$', ''))) { continue }
             [pscustomobject]@{ Folder = $d.Name; GB = Get-FolderGB $d.FullName; LastWrite = $d.LastWriteTime.ToString('s'); Recent = $d.LastWriteTime -gt $cutoff }

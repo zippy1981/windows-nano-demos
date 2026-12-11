@@ -16,7 +16,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
 # Build stage: compile antiword on Nano Server. llvm-mingw runs on Nano Server, and the -pwsh base has bsdtar, curl and
 # PowerShell 7 for the SHA-256 checks.
-FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS build
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS build
 
 # The antiword release to build. Debian keeps the original upstream tarball (winfield.demon.nl is often down).
 # Set with --build-arg ANTIWORD_VERSION=0.37 (the SHA-256 below is for 0.37 only).

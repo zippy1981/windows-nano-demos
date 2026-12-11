@@ -19,12 +19,12 @@ You write Dockerfiles. `windows-demo-scaffolder` creates whole new demo folders 
   FROM ${BASE_IMAGE}
   ```
 
-  Build and fetch stages default to `FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS <name>` (pwsh, curl, bsdtar, jq). Use `mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64` only to harvest system DLLs or executables, run an MSI or installer, or for something proven not to work on Nano Server, with a `Server Core needed: <reason>` comment directly above the `FROM` (tests/test_servercore_stages.py).
+  Build and fetch stages default to `FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS <name>` (pwsh, curl, bsdtar, jq). Use `mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64` only to harvest system DLLs or executables, run an MSI or installer, or for something proven not to work on Nano Server, with a `Server Core needed: <reason>` comment directly above the `FROM` (tests/test_servercore_stages.py).
   ARGs declared before the first `FROM` must be redeclared in a stage that uses them. Redeclare `ARG WINDOWS_VERSION` after a `FROM` if a later stage needs it.
 
-  Use the `-pwsh` tag (`zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh`) when the image runs PowerShell, and don't download PowerShell yourself. The base already has bsdtar, `jq`, Microsoft Edit, `curl` and the Visual C++ runtime (ADR 0017): don't add them again, and don't smoke-test them.
+  Use the `-pwshlts` tag (`zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts`, PowerShell's LTS line: 7.7 can't start a nested `pwsh` on Nano Server, [PowerShell#28635](https://github.com/PowerShell/PowerShell/issues/28635)) when the image runs PowerShell, and don't download PowerShell yourself. The base already has bsdtar, `jq`, Microsoft Edit, `curl` and the Visual C++ runtime (ADR 0017): don't add them again, and don't smoke-test them.
 - It must build for `2019`, `2022`, and `2025`. Don't use features that only one version has without a guard.
-- Nanoserver has no PowerShell, no MSI, and no .NET Framework. Use `cmd`, `curl.exe`, `tar.exe`, `reg.exe`, and `setx`. If a tool needs an installer that only runs on Server Core, run it in a justified servercore stage and `COPY --from=` the result. Downloads, hashes and unzipping use a `-pwsh` nanoserver stage.
+- Nanoserver has no PowerShell, no MSI, and no .NET Framework. Use `cmd`, `curl.exe`, `tar.exe`, `reg.exe`, and `setx`. If a tool needs an installer that only runs on Server Core, run it in a justified servercore stage and `COPY --from=` the result. Downloads, hashes and unzipping use a `-pwshlts` nanoserver stage.
 - Pin every version in one `ENV` block near the top, and derive URLs and paths from it so a bump touches one line. Verify checksums where upstream publishes them.
 - Download to a file, extract, and delete the archive in the same `RUN`. Don't pipe `curl` into `tar`.
 - Native binaries need the VC++ runtime DLLs. Copy them from a servercore stage, never from the host, because CI builds have no host files.

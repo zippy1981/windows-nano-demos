@@ -16,7 +16,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
 # Downloads are checked and unpacked in a throwaway stage on the PowerShell nanoserver base. Helix needs
 # vcruntime140.dll and vcruntime140_1.dll, which the base image ships in System32.
-FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS fetch
 USER ContainerAdministrator
 SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 # Docker passes each RUN to pwsh -Command, and Windows argument parsing strips double quotes, so strings with

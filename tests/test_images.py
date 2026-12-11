@@ -14,6 +14,8 @@ from repo_conventions import (
 )
 
 IMAGES = image_dirs()
+# zippy1981/nanoserver-base's stable-PowerShell tag (-pwsh, not -pwshlts), in an ARG or a FROM
+STABLE_PWSH_BASE = re.compile(r"zippy1981/nanoserver-base:ltsc\S*-pwsh(?!lts)\b")
 
 
 def test_images_exist() -> None:
@@ -37,7 +39,7 @@ class TestDockerfile:
         args = self._global_args(image_dir)
         assert any(BASE_IMAGE_ARG.match(a) for a in args), (
             f"{image_dir.name}/Dockerfile must declare "
-            "ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION} (or -pwsh), or "
+            "ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION} (or -pwshlts), or "
             "mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64, before its first FROM (ADR 0017)"
         )
 
@@ -60,6 +62,15 @@ class TestDockerfile:
             if line.upper().startswith("FROM ") and re.search(r"ltsc20\d\d", line)
         ]
         assert not hardcoded, f"{image_dir.name}/Dockerfile hardcodes a version: {hardcoded}"
+
+    def test_powershell_stages_use_the_lts_base(self, image_dir: Path) -> None:
+        # ADR 0017: PowerShell 7.7 can't start a pwsh from inside another pwsh on Nano Server
+        # (PowerShell/PowerShell#28635), so every stage on the PowerShell base uses the LTS line
+        stable = [line for line in dockerfile_lines(image_dir) if STABLE_PWSH_BASE.search(line)]
+        assert not stable, (
+            f"{image_dir.name}/Dockerfile uses the stable PowerShell base; use "
+            f"zippy1981/nanoserver-base:ltsc${{WINDOWS_VERSION}}-pwshlts instead (ADR 0017): {stable}"
+        )
 
 
 @pytest.mark.parametrize("image_dir", IMAGES, ids=lambda p: p.name)

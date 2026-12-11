@@ -14,7 +14,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
 # The download is checked in a throwaway stage on the PowerShell nanoserver base, which has Get-FileHash. bsdtar
 # unpacks the zip: Expand-Archive crashes pwsh on the ltsc2019 and ltsc2022 bases. Only the pandoc folder is copied out.
-FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS fetch
 USER ContainerAdministrator
 SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 

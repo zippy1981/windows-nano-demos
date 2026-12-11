@@ -115,6 +115,35 @@ def test_self_hosted_jobs_have_a_timeout(wf: str, job_id: str, job: dict) -> Non
     assert "timeout-minutes" in job, f"{wf}:{job_id} has no timeout-minutes, so a hung build holds a runner for 6 hours"
 
 
+SWEEP_SCRIPT = "Remove-DockerArtifacts.ps1"
+MIN_SWEEP_HOURS = 12
+
+
+@pytest.mark.parametrize(("wf", "job_id", "job"), SELF_HOSTED, ids=SELF_HOSTED_IDS)
+def test_self_hosted_jobs_sweep_stale_ci_images_first(wf: str, job_id: str, job: dict) -> None:
+    """Cancelled or killed jobs leave their images on the shared daemon, so each job removes the old ones first."""
+    steps = job["steps"]
+    sweeps = [s for s in steps if SWEEP_SCRIPT in s.get("run", "")]
+    assert len(sweeps) == 1, f"{wf}:{job_id} needs one step that runs {SWEEP_SCRIPT} -TagLike ... -OlderThanHours"
+    (sweep,) = sweeps
+    # Right after checkout, before the job builds anything, and it must not fail the job
+    assert steps.index(sweep) == 1 and steps[0].get("uses", "").startswith("actions/checkout"), (
+        f"{wf}:{job_id} must sweep right after checkout"
+    )
+    assert sweep.get("continue-on-error") is True, f"{wf}:{job_id}'s sweep must not fail the job"
+    run = sweep["run"]
+    hours = re.search(r"-OlderThanHours\s+(\d+(?:\.\d+)?)", run)
+    assert hours and float(hours.group(1)) >= MIN_SWEEP_HOURS, (
+        f"{wf}:{job_id}'s sweep needs -OlderThanHours {MIN_SWEEP_HOURS} or more, so it never removes a concurrent job's images"
+    )
+    assert "-TagLike" in run and "-f" not in run.split(), f"{wf}:{job_id}'s sweep must pass -TagLike patterns"
+    # The patterns are this repo's CI naming only; never the published or base images
+    patterns = re.findall(r"'([^']+)'", run)
+    assert patterns, f"{wf}:{job_id}'s sweep has no patterns"
+    for pattern in patterns:
+        assert pattern.startswith(("windows-", "go-smoke-")), f"{wf}:{job_id}'s sweep pattern {pattern!r} is too broad"
+
+
 @pytest.mark.parametrize(("wf", "job_id", "uses"), ACTION_STEPS, ids=ACTION_STEP_IDS)
 def test_third_party_actions_are_pinned_to_a_commit(wf: str, job_id: str, uses: str) -> None:
     if uses.split("/", 1)[0] in TRUSTED_ACTION_OWNERS:

@@ -28,7 +28,7 @@ $algernonContainer = "go-smoke-algernon-$suffix"
 
 # Builds a throwaway image FROM the image under test. The runner is itself a container, so there are no bind mounts.
 function Build-Derived([string]$Tag, [string]$Dockerfile) {
-    $Dockerfile.Replace('__IMAGE__', $Image) | docker build --memory 4g -t $Tag -
+    $Dockerfile.Replace('__IMAGE__', $Image) | docker build --memory 4g --label "com.zippy1981.smoke-parent=$Image" -t $Tag -
     if ($LASTEXITCODE) { throw "building $Tag failed: $LASTEXITCODE" }
 }
 

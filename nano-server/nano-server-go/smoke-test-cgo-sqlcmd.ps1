@@ -38,7 +38,7 @@ RUN git clone --depth 1 --branch $SqlcmdVersion https://github.com/microsoft/go-
 WORKDIR C:/users/containeruser/go-sqlcmd
 RUN go mod download
 RUN set CGO_ENABLED=1&& go build -buildvcs=false -o C:\users\containeruser\sqlcmd.exe ./cmd/modern
-"@.Replace('__IMAGE__', $Image) | docker build --memory 4g -t $sqlcmdImage -
+"@.Replace('__IMAGE__', $Image) | docker build --memory 4g --label "com.zippy1981.smoke-parent=$Image" -t $sqlcmdImage -
     if ($LASTEXITCODE) { throw "building sqlcmd failed: $LASTEXITCODE" }
 
     $out = docker run --rm $sqlcmdImage "C:\users\containeruser\sqlcmd.exe --version"

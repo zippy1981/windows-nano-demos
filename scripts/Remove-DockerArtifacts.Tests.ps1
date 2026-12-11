@@ -1,0 +1,202 @@
+<#
+.SYNOPSIS
+Pester tests for Remove-DockerArtifacts.ps1.
+.DESCRIPTION
+Mocks docker with a small fake host (images, containers and their ages), so the tests remove nothing and need no
+daemon. They check what the stale sweep removes and, more importantly, what it leaves alone.
+.EXAMPLE
+Invoke-Pester -Path ./scripts/Remove-DockerArtifacts.Tests.ps1
+#>
+[CmdletBinding()]
+param()
+
+BeforeAll {
+    $script:script = Join-Path $PSScriptRoot 'Remove-DockerArtifacts.ps1'
+    $script:sha = 'a' * 40
+
+    # One image of the fake host. Age is in hours; TagAge is the time since it was last tagged (null: never tagged).
+    function Get-FakeImage {
+        param([string]$Id, [string]$Name, [double]$Age, [object]$TagAge = $null)
+        [pscustomobject]@{ Id = "sha256:$Id"; Name = $Name; Age = $Age; TagAge = $TagAge }
+    }
+
+    # Mocks run in another scope, so the fake host travels in an environment variable
+    function Use-FakeHost {
+        param([object[]]$Image, [hashtable[]]$Container = @(), [string[]]$FailRmi = @())
+        $env:RDA_TEST_HOST = @{ Images = @($Image); Containers = @($Container); FailRmi = @($FailRmi) } | ConvertTo-Json -Depth 5 -Compress
+    }
+
+    function Invoke-Sweep {
+        param([hashtable]$Parameters = @{})
+        $global:LASTEXITCODE = 0
+        $null = & $script:script -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12 @Parameters 6>&1 3>&1
+    }
+}
+
+Describe 'Remove-DockerArtifacts' {
+    BeforeEach {
+        $global:LASTEXITCODE = 0
+        Mock docker {
+            $global:LASTEXITCODE = 0
+            $hostState = $env:RDA_TEST_HOST | ConvertFrom-Json
+            $now = [DateTimeOffset]::UtcNow
+            switch ($args[0]) {
+                'images' { $hostState.Images | ForEach-Object { "$($_.Id)|$($_.Name)" } }
+                'ps' { $hostState.Containers | ForEach-Object { $_.Name } }
+                'inspect' { ($hostState.Containers | Where-Object Name -EQ $args[-1]).Image }
+                'image' {
+                    $image = $hostState.Images | Where-Object Name -EQ $args[-1]
+                    # Docker prints nanosecond precision and a zero LastTagTime for an image that was never tagged
+                    $created = $now.AddHours(-$image.Age).ToString('yyyy-MM-ddTHH:mm:ss.fffffff') + '99Z'
+                    $tagged = if ($null -eq $image.TagAge) { '0001-01-01T00:00:00Z' } else { $now.AddHours(-$image.TagAge).ToString('o') }
+                    "$created|$tagged"
+                }
+                'rm' { }
+                'rmi' {
+                    if ($args[-1] -in $hostState.FailRmi) { $global:LASTEXITCODE = 1 }
+                }
+                default { throw "unexpected docker $args" }
+            }
+        }
+    }
+
+    AfterEach {
+        Remove-Item -Path Env:RDA_TEST_HOST -ErrorAction SilentlyContinue
+    }
+
+    Context 'stale sweep' {
+        It 'removes stale CI images and smoke-test images, with --no-prune and without -f' {
+            Use-FakeHost -Image @(
+                Get-FakeImage 'b1' "windows-nano-go:ci-go1.27.3-2019-$script:sha" 700
+                Get-FakeImage 'b2' 'go-smoke-hello:1a2b3c4d' 13
+                Get-FakeImage 'b3' 'windows-nano-artifact-cache:ci-compose-48447525999' 39
+                Get-FakeImage 'b4' "windows-nano-php:ci-2025-$script:sha-labelled" 20
+            )
+            Invoke-Sweep
+            Should -Invoke docker -Times 4 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[1] -eq '--no-prune' -and $args -notcontains '-f' }
+            foreach ($name in "windows-nano-go:ci-go1.27.3-2019-$script:sha", 'go-smoke-hello:1a2b3c4d', 'windows-nano-artifact-cache:ci-compose-48447525999', "windows-nano-php:ci-2025-$script:sha-labelled") {
+                Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq $name }
+            }
+        }
+
+        It 'keeps an image younger than the limit' {
+            Use-FakeHost -Image @(Get-FakeImage 'c1' 'windows-nano-go:ci-2025-fresh' 11.9)
+            Invoke-Sweep
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'keeps an old image that was tagged recently, as a build that hit the cache is' {
+            Use-FakeHost -Image @(Get-FakeImage 'c2' 'windows-nano-go:ci-2025-cached' 400 0.5)
+            Invoke-Sweep
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'removes an old image whose last tag is also old' {
+            Use-FakeHost -Image @(Get-FakeImage 'c3' 'windows-nano-go:ci-2025-old' 400 300)
+            Invoke-Sweep
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-old' }
+        }
+
+        It 'keeps an image that a container was created from, running or stopped' {
+            Use-FakeHost -Image @(
+                Get-FakeImage 'd1' 'windows-nano-go:ci-2025-used' 100
+                Get-FakeImage 'd2' 'windows-nano-go:ci-2025-free' 100
+            ) -Container @(@{ Name = 'c1'; Image = 'sha256:d1' })
+            Invoke-Sweep
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-used' }
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-free' }
+        }
+
+        It 'never touches <Image>' -ForEach @(
+            @{ Image = 'zippy1981/windows-nano-go:ci-2025-old' }
+            @{ Image = 'zippy1981/nanoserver-base:ltsc2025' }
+            @{ Image = 'mcr.microsoft.com/windows/nanoserver:ltsc2025-amd64' }
+            @{ Image = 'windows-nano-gh-runner:ci-2022' }
+            @{ Image = 'windows-nano-artifact-cache:2025' }
+            @{ Image = 'windows-nano-artifact-cache:dev2025' }
+            @{ Image = 'windows-nano-go:2025' }
+            @{ Image = 'windows-nano-go:<none>' }
+        ) {
+            Use-FakeHost -Image @(Get-FakeImage 'e1' $Image 1000)
+            Invoke-Sweep -Parameters @{ TagLike = '*:*' }
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'only untags the matching tag of an image that has another tag' {
+            Use-FakeHost -Image @(
+                Get-FakeImage 'f1' 'windows-nano-go:ci-2025-old' 100
+                Get-FakeImage 'f1' 'windows-nano-go:2025' 100
+            )
+            Invoke-Sweep
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[2] -eq 'windows-nano-go:ci-2025-old' }
+        }
+
+        It 'removes nothing with -WhatIf' {
+            Use-FakeHost -Image @(Get-FakeImage 'g1' 'windows-nano-go:ci-2025-old' 100)
+            Invoke-Sweep -Parameters @{ WhatIf = $true }
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'warns, and carries on, when one image cannot be removed' {
+            Use-FakeHost -FailRmi 'windows-nano-go:ci-2025-busy' -Image @(
+                Get-FakeImage 'h1' 'windows-nano-go:ci-2025-busy' 100
+                Get-FakeImage 'h2' 'windows-nano-go:ci-2025-idle' 100
+            )
+            { Invoke-Sweep } | Should -Not -Throw
+            Should -Invoke docker -Times 2 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'skips an image it cannot inspect' {
+            Use-FakeHost -Image @(Get-FakeImage 'i1' 'windows-nano-go:ci-2025-gone' 100)
+            Mock docker { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'image' }
+            { Invoke-Sweep } | Should -Not -Throw
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'does nothing on an empty host' {
+            Use-FakeHost -Image @()
+            { Invoke-Sweep } | Should -Not -Throw
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' }
+        }
+
+        It 'refuses a limit under an hour and a pattern without a tag' {
+            Use-FakeHost -Image @()
+            { & $script:script -TagLike 'windows-*:ci-*' -OlderThanHours 0.5 } | Should -Throw
+            { & $script:script -TagLike 'windows-*' -OlderThanHours 12 } | Should -Throw
+        }
+    }
+
+    Context 'prefix mode' {
+        BeforeEach { Use-FakeHost -Image @() }
+
+        It 'removes the containers and images that start with the prefix, and keeps parents by default' {
+            Mock docker { $global:LASTEXITCODE = 0; 'cgo-exp-run', 'other' } -ParameterFilter { $args[0] -eq 'ps' }
+            Mock docker { $global:LASTEXITCODE = 0; 'cgo-exp-hello:1', 'windows-nano-go:2025' } -ParameterFilter { $args[0] -eq 'images' }
+            & $script:script -Prefix 'cgo-exp-' 6>&1 | Out-Null
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rm' -and $args[2] -eq 'cgo-exp-run' }
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args[1] -eq '--no-prune' -and $args[2] -eq 'cgo-exp-hello:1' }
+            Should -Invoke docker -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args -contains 'windows-nano-go:2025' }
+        }
+
+        It 'removes parents with -IncludeParents' {
+            Mock docker { $global:LASTEXITCODE = 0; if ($args[0] -eq 'images') { 'cgo-exp-hello:1' } }
+            & $script:script -Prefix 'cgo-exp-' -IncludeParents 6>&1 | Out-Null
+            Should -Invoke docker -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'rmi' -and $args -notcontains '--no-prune' }
+        }
+
+        It 'says so when nothing matches' {
+            Mock docker { $global:LASTEXITCODE = 0 }
+            (& $script:script -Prefix 'nothing-here-' 6>&1) -join '' | Should -Match 'Nothing matches'
+        }
+
+        It 'refuses the prefix <Prefix>, which overlaps shared infrastructure' -ForEach @(
+            @{ Prefix = 'zippy1981/' }
+            @{ Prefix = 'mcr.' }
+            @{ Prefix = 'windows-nano-artifact-cache:ci' }
+            @{ Prefix = 'DEARING-HP-Z-nano-1' }
+        ) {
+            { & $script:script -Prefix $Prefix } | Should -Throw '*Refusing prefix*'
+        }
+    }
+}

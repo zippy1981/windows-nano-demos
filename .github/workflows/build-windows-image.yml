@@ -78,6 +78,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Jobs that are cancelled or killed never reach their Cleanup step, so their images stay on the shared daemon.
+      # This removes this repo's CI images and the smoke tests' derived images that are older than 12 hours. The age
+      # limit keeps it away from a concurrent job's images; it skips anything a container uses, and never touches
+      # zippy1981/*, mcr.microsoft.com/* or the runner and artifact cache images. A failure here must not fail the job.
+      - name: Sweep stale CI images
+        continue-on-error: true
+        run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12
+
       # Every published image has its Docker Hub description and overview (dockerfile-docs skill). This builds both
       # without credentials on every run, so missing or oversized documentation fails before anything is published.
       - name: Check Docker Hub documentation
@@ -203,7 +211,17 @@ jobs:
       - name: Cleanup
         if: always()
         run: |
-          docker ps -a --filter "ancestor=$env:IMAGE" -q | ForEach-Object { docker rm -f $_ }
-          # --no-prune keeps the untagged parent layers, which are the build cache for the next run on this daemon
-          docker rmi -f --no-prune $env:IMAGE
+          # The smoke tests label the images they derive from the one under test (smoke-parent), so a smoke test that was
+          # killed before its own cleanup ran still leaves nothing behind here.
+          $derived = @(docker image ls --filter "label=com.zippy1981.smoke-parent=$env:IMAGE" --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ })
+          $failed = @()
+          foreach ($image in $derived + $env:IMAGE + "$env:IMAGE-labelled") {
+            docker ps -a --filter "ancestor=$image" -q | ForEach-Object { docker rm -f $_ }
+            if (-not (docker image ls -q $image)) { continue }
+            # --no-prune keeps the untagged parent layers, which are the build cache for the next run on this daemon
+            docker rmi -f --no-prune $image
+            if ($LASTEXITCODE) { $failed += $image }
+          }
+          # Show a failed removal (a Docker storage error, say) instead of hiding it. The next job's sweep retries it.
+          if ($failed) { Write-Host "::warning::Cleanup could not remove $($failed -join ', ')" }
           exit 0

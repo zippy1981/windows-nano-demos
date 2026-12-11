@@ -23,6 +23,16 @@ Name everything you create with one unique prefix, for example `cgo-exp-`, `mysq
 - **`-IncludeParents`:** use it only for images built from bases nothing else uses, such as a throwaway experiment.
 - **Refusals:** the script refuses prefixes shorter than 4 characters and any prefix that overlaps the runners (`DEARING-HP-Z-nano*`), the runner and cache images, `zippy1981/` or `mcr.microsoft.com`.
 
+## The stale CI sweep
+
+Cancelled or killed CI jobs never reach their Cleanup step, so every self-hosted job begins with:
+
+```pwsh
+./scripts/Remove-DockerArtifacts.ps1 -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12 -WhatIf
+```
+
+It untags images that match a pattern and are older than the limit (the newer of created and last-tagged, because a cached rebuild keeps its old creation time). It skips `zippy1981/*`, `mcr.microsoft.com/*`, the runner image, any image a container (even a stopped one) was created from, and the artifact cache unless the tag starts with `ci-`. It never uses `-f`. Run it with `-WhatIf` first by hand; the limit is at least 1 hour.
+
 ## Things to leave alone
 
 - Containers named `DEARING-HP-Z-nano*` (the runners) and `windows-nano-artifact-cache`

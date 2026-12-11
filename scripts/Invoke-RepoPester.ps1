@@ -3,7 +3,7 @@
 Runs every Pester test file tracked by git (*.Tests.ps1), and fails if any test fails.
 .DESCRIPTION
 The PowerShell lint workflow's Pester job runs this on a GitHub-hosted Windows runner. The tests mock docker, gh,
-curl and the disk, so they never touch a docker daemon or the network. Needs Pester 5 or later.
+curl and the disk, so they never touch a docker daemon. The one exception to "no network" is ci/runner-fleet/Wrappers.Tests.ps1, which installs the pinned RunnerFleet release with Install-RunnerFleet.ps1 (a download checked against a pinned SHA-256, or a verified install already on disk). Needs Pester 5 or later.
 .PARAMETER Path
 The repository root. Defaults to the parent of this script's folder.
 .EXAMPLE

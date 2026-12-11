@@ -13,6 +13,7 @@ import pytest
 GITHUB = "https://api.github.com/repos"
 RESPONSES: dict[str, bytes] = {
     f"{GITHUB}/ip7z/7zip/releases/latest": json.dumps({"tag_name": "26.06"}).encode(),
+    f"{GITHUB}/kothar-hq/windows-runner-fleet/releases/latest": json.dumps({"tag_name": "v0.4.0"}).encode(),
     f"{GITHUB}/micro-editor/micro/releases/latest": json.dumps({"tag_name": "v2.0.15"}).encode(),
     "https://www.farmanager.com/download.php": (
         b'<h2>Stable builds</h2><a href="files/Far30b6699.x64.20260614.7z">x64</a>'
@@ -73,6 +74,8 @@ def test_every_dockerfile_pin_has_a_source(pin: cv.Pin) -> None:
         ("PESTER_VERSION", "6.2.0", ("6.2.0", "current")),
         ("RUSTUP_VERSION", "1.29.3", ("1.29.3", "current")),
         ("DOCKER_VERSION", "29.9.3", ("29.10.0", "outdated")),
+        ("RUNNERFLEET_VERSION", "0.3.0", ("0.4.0", "outdated")),
+        ("RUNNERFLEET_VERSION", "0.4.0", ("0.4.0", "current")),
     ],
 )
 def test_each_source_kind(name: str, current: str, expected: tuple[str, str]) -> None:
@@ -165,6 +168,26 @@ def test_find_pins_skips_comments_copies_and_ignored_names(tmp_path: Path) -> No
         cv.Pin("nano-server/nano-server-x/Dockerfile", "GO_VERSION", "1.27.3"),
         cv.Pin("nano-server/nano-server-x/Dockerfile", "MICROEDITOR_VERSION", "2.0.15"),
     ]
+
+
+def write_installer(root: Path, text: str) -> None:
+    path = root / cv.RUNNERFLEET_INSTALLER
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_find_pins_reads_the_runnerfleet_installer(tmp_path: Path) -> None:
+    write_installer(tmp_path, "param(\n    [string]$Version = '0.3.0',\n    [string]$Sha256 = 'ab'\n)\n")
+    assert cv.find_pins(tmp_path) == [cv.Pin(cv.RUNNERFLEET_INSTALLER, "RUNNERFLEET_VERSION", "0.3.0")]
+
+
+def test_find_pins_skips_an_installer_without_a_pin(tmp_path: Path) -> None:
+    write_installer(tmp_path, "param([string]$Version)\n")
+    assert cv.find_pins(tmp_path) == []
+
+
+def test_the_real_installer_is_checked() -> None:
+    assert "RUNNERFLEET_VERSION" in {pin.name for pin in cv.find_pins()}
 
 
 @pytest.fixture

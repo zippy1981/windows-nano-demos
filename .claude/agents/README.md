@@ -26,6 +26,10 @@ This folder holds the [Claude Code subagents](https://docs.claude.com/en/docs/cl
 | `markdown-fixer` | Fixes markdownlint errors by editing content, and applies Dockerfile comment fixes without touching instructions. | haiku | Bash, Read, Edit, Glob, Grep |
 | `ci-watcher` | Waits for a run or a PR's checks to finish, then reports the outcome and, for failures, `scripts/ci_triage.py`'s compact output. | haiku | Bash, Read |
 
+## The runner fleet module
+
+`cicd-engineer` and `powershell-author` no longer own the `RunnerFleet` module here. It lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet), and this repository runs a pinned, SHA-256-verified release through `ci/runner-fleet/Install-RunnerFleet.ps1` ([ADR 0023](../../docs/adr/0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md)). Change the module in its own repository. Here, only `ci/runner-fleet/fleet.psd1`, the wrapper scripts, the installer's pin and the runner image are in scope.
+
 ## How models were chosen
 
 Model choice is the biggest lever on cost. Most tokens in this repo go on waiting for and reading CI, not on writing code, so that work goes to haiku.

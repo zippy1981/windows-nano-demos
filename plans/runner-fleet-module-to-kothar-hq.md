@@ -101,11 +101,11 @@ The `RunnerFleet` PowerShell module lives in its own public repository, `kothar-
 
 ### Phase 5: windows-nano-demos runs the release
 
-- [ ] **powershell-author**: `ci/runner-fleet/Install-RunnerFleet.ps1`, with the version and SHA-256 pinned in it, downloading the release zip to a file (never piped into `tar`) and checking the hash. Point every wrapper at the module it returns, then delete `ci/runner-fleet/RunnerFleet/`. Accept: Pester tests for the installer (good hash, bad hash deleted, reuse) pass, and the wrappers' parameter-parity tests pass against the installed module.
-- [ ] **python-author**: keep the `fleet.psd1` and wrapper tests, add a test that the installer pins a version and a 64-hex SHA-256, and add `RunnerFleet` to `scripts/check_versions.py` so `version-check` reports new releases. Accept: `uv run pytest` passes with coverage of `scripts/` at 95% or more.
-- [ ] **workflow-author**: the `Compose files` workflow installs the pinned module and runs `test-compose.ps1` against it. The PowerShell lint workflow's Pester job no longer finds the module's tests here. Accept: both workflows are green on the PR.
-- [ ] **adr**: ADR 0023 here (decision 8), updating the index and adding "Superseded in part by 0023" notes to 0015, 0021 and 0022. Accept: the ADR index lists 0023, and markdownlint passes.
-- [ ] **cicd-engineer**: update `ci/runner-fleet/README.md`, `DEVELOPER.md` and `.claude/agents/README.md` to point at the new repository, and update `CLAUDE.md` and `AGENTS.md` together if any rule changes. Accept: no link to `ci/runner-fleet/RunnerFleet/` is left (`git grep`), and markdownlint passes.
+- [x] **powershell-author**: `ci/runner-fleet/Install-RunnerFleet.ps1`, with the version and SHA-256 pinned in it, downloading the release zip to a file (never piped into `tar`) and checking the hash. Point every wrapper at the module it returns, then delete `ci/runner-fleet/RunnerFleet/`. Accept: Pester tests for the installer (good hash, bad hash deleted, reuse) pass, and the wrappers' parameter-parity tests pass against the installed module.
+- [x] **python-author**: keep the `fleet.psd1` and wrapper tests, add a test that the installer pins a version and a 64-hex SHA-256, and add `RunnerFleet` to `scripts/check_versions.py` so `version-check` reports new releases. Accept: `uv run pytest` passes with coverage of `scripts/` at 95% or more.
+- [x] **workflow-author**: the `Compose files` workflow installs the pinned module and runs `test-compose.ps1` against it. The PowerShell lint workflow's Pester job no longer finds the module's tests here. Accept: both workflows are green on the PR.
+- [x] **adr**: ADR 0023 here (decision 8), updating the index and adding "Superseded in part by 0023" notes to 0015, 0021 and 0022. Accept: the ADR index lists 0023, and markdownlint passes.
+- [x] **cicd-engineer**: update `ci/runner-fleet/README.md`, `DEVELOPER.md` and `.claude/agents/README.md` to point at the new repository, and update `CLAUDE.md` and `AGENTS.md` together if any rule changes. Accept: no link to `ci/runner-fleet/RunnerFleet/` is left (`git grep`), and markdownlint passes.
 
 ### Phase 6: Cut over on the host
 

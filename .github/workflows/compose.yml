@@ -1,4 +1,4 @@
-# Tests the runner fleet's Compose files (ADR 0015, plans/runner-fleet-compose.md): validates them, then starts the
+# Tests the pinned RunnerFleet release's Compose files on this host (ADR 0015, ADR 0023): validates them, then starts the
 # artifact cache and a runner connectivity check under a throwaway project on its own subnet, and removes it all.
 # The one workflow besides build-windows-image.yml that runs docker directly (DIRECT_DOCKER_WORKFLOWS in tests).
 name: Compose files
@@ -44,6 +44,14 @@ jobs:
       - name: Sweep stale CI images
         continue-on-error: true
         run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12
+
+      # The module lives in kothar-hq/windows-runner-fleet (ADR 0023). This downloads the release the installer pins and
+      # checks its SHA-256, or reuses a verified install; a mismatch fails the job.
+      - name: Install the pinned RunnerFleet module
+        run: |
+          $module = ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose
+          Import-Module $module -Force
+          "Using RunnerFleet $((Get-Module RunnerFleet).Version) from $module"
 
       - name: Install docker compose
         run: |

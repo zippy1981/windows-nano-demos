@@ -1,9 +1,11 @@
 # windows-nano-demos' runner fleet: the configuration the RunnerFleet module reads (the schema is in
-# RunnerFleet/README.md). It reproduces what the fleet scripts did before the module was made generic: five
+# kothar-hq/windows-runner-fleet's README). It reproduces what the fleet scripts did before the module was made generic: five
 # repository runners named <COMPUTERNAME>-nano, -nano2 ... -nano5, the artifact cache on 172.31.250.0/24, and
 # <COMPUTERNAME>-base1, -base2 for windows-nano-baseimages. The wrapper scripts next to it load it by default.
 # Never put a token here: the module gets one with the gh CLI each time it starts runners, and rejects a Token key.
+# SchemaVersion names the configuration schema this file is written for. RunnerFleet 0.3.0 and later refuse a file without it.
 @{
+    SchemaVersion = 1
     GitHub      = @{
         Scope      = 'Repo'
         Owner      = 'zippy1981'

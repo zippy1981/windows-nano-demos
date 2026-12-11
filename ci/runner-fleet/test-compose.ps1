@@ -3,7 +3,7 @@
 Tests the runner fleet's Compose files end to end, without registering any runner.
 .DESCRIPTION
 A wrapper around Test-FleetCompose in the RunnerFleet module, which the Compose files workflow runs.
-See Get-Help Test-FleetCompose after Import-Module ./ci/runner-fleet/RunnerFleet.
+See Get-Help Test-FleetCompose after Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1).
 .PARAMETER ComposeExe
 The docker compose binary.
 .PARAMETER Project
@@ -45,6 +45,6 @@ param(
     [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+Import-Module (& (Join-Path $PSScriptRoot 'Install-RunnerFleet.ps1')) -Force
 if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Test-FleetCompose @PSBoundParameters

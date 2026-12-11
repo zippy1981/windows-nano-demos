@@ -62,10 +62,10 @@ An extra one normally exits by itself. The report in section 6 shows which proce
 ## 5. A container that still won't start
 
 - **Leftover compute systems:** have the user run `hcsdiag list` elevated, and compare the 64-character IDs with `docker ps -a --no-trunc`. An ID Docker shows as stopped, or doesn't know, is an orphan: `hcsdiag kill <id>`. Leave GUID-named entries alone, such as Hyper-V container templates and WSL's VM.
-- **The artifact cache:** its data is in bind mounts (`C:\ProgramData\windows-nano-demos\artifact-cache\cache` and `caddy-data`), so its container layer is disposable. Recreate that one service alone, with the fleet module's config and helpers from `origin/main`, checked out in a temporary worktree, never with raw `compose up` for the whole project, which would also recreate the runners:
+- **The artifact cache:** its data is in bind mounts (`C:\ProgramData\windows-nano-demos\artifact-cache\cache` and `caddy-data`), so its container layer is disposable. Recreate that one service alone, with the pinned RunnerFleet release (ADR 0023) and this repository's `fleet.psd1` from `origin/main`, checked out in a temporary worktree, never with raw `compose up` for the whole project, which would also recreate the runners:
 
   ```pwsh
-  Import-Module <worktree>/ci/runner-fleet/RunnerFleet -Force
+  Import-Module (& '<worktree>/ci/runner-fleet/Install-RunnerFleet.ps1') -Force
   & (Get-Module RunnerFleet) {
       $config = Get-FleetConfig -Path '<worktree>/ci/runner-fleet/fleet.psd1'
       $compose = Install-Compose -Destination $config.ComposeDirectory

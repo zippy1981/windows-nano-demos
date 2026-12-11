@@ -2,10 +2,12 @@
 
 The five self-hosted GitHub Actions runners and the [artifact cache](../../nano-server/nano-server-artifact-cache/README.md), as one Docker Compose project on their own nat network ([ADR 0015](../../docs/adr/0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [plan](../../plans/runner-fleet-compose.md)).
 
-The logic is in the [`RunnerFleet`](RunnerFleet/README.md) PowerShell module (`RunnerFleet/`), which anyone can use for their own Windows runners: its README is the getting-started guide and has the configuration schema. This repository's settings are in [`fleet.psd1`](fleet.psd1), which reproduces the fleet exactly as the scripts ran it before the module. The scripts below are thin wrappers that load `fleet.psd1` by default, so their paths, parameters and the workflows that call them keep working. To use the functions directly:
+The logic is in the `RunnerFleet` PowerShell module, which lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet) (MIT) and which anyone can use for their own Windows runners: its README is the getting-started guide and has the configuration schema ([ADR 0023](../../docs/adr/0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md)). This repository runs a pinned release of it. [`Install-RunnerFleet.ps1`](Install-RunnerFleet.ps1) holds the version and the SHA-256 of the release zip, downloads it to a file, checks the hash (deleting a download that differs), unpacks it under `%LOCALAPPDATA%\RunnerFleet\<version>` and returns the module's path. It reuses a verified install, and `-Force` installs again. The module runs as administrator with the Docker pipe, so a pinned hash matters more than convenience.
+
+This repository's settings are in [`fleet.psd1`](fleet.psd1), which reproduces the fleet exactly as the scripts ran it before the module, and declares `SchemaVersion = 1`. The scripts below are thin wrappers that install the pinned module, then load `fleet.psd1` by default, so their paths, parameters and the workflows that call them keep working. To use the functions directly:
 
 ```pwsh
-Import-Module ./ci/runner-fleet/RunnerFleet
+Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1)
 Get-FleetConfig -Path ./ci/runner-fleet/fleet.psd1
 Start-RunnerFleet -ConfigPath ./ci/runner-fleet/fleet.psd1 -WhatIf
 ```
@@ -21,20 +23,29 @@ Start-RunnerFleet -ConfigPath ./ci/runner-fleet/fleet.psd1 -WhatIf
 | `Test-FleetDiskSpace` | `Test-FleetDiskSpace.ps1` |
 | `Test-FleetCompose` | `test-compose.ps1` |
 
-Its Pester tests (`RunnerFleet/tests/`) mock docker, gh, curl and the disk. The PowerShell lint workflow runs them, with every other `*.Tests.ps1` in the repo, through `scripts/Invoke-RepoPester.ps1`.
+The module also has `Invoke-FleetMaintenance` (0.3.0 and later), which removes dangling images when no runner is busy. It has no wrapper here: run it from the module, with `-WhatIf` first, and read its README.
+
+The module's own tests, and the Compose files' safety rules, run in its repository. Here, `Install-RunnerFleet.Tests.ps1` (good hash, bad hash deleted, reuse, a failed download) and `Wrappers.Tests.ps1` (every wrapper takes the module function's parameters, and `fleet.psd1` is valid for the pinned release) run in the PowerShell lint workflow through `scripts/Invoke-RepoPester.ps1`.
+
+## Moving the pin
+
+1. Read the release notes of the new version at [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet/releases). `version-check` (`uv run python scripts/check_versions.py --only RUNNERFLEET_VERSION`) reports a newer release.
+2. Download `RunnerFleet-<version>.zip` and `SHA256SUMS`, and compare the zip's SHA-256 with the line in `SHA256SUMS`.
+3. Change `$Version` and `$Sha256` in `Install-RunnerFleet.ps1` together, and `fleet.psd1` when the release changes the schema (`SchemaVersion`).
+4. The `Compose files` workflow tests the new release on the fleet's host before the pull request can merge.
 
 | File | What it does |
 | --- | --- |
 | `fleet.psd1` | This repository's fleet: owner, names, images, network, cache, paths and the disk minimum |
-| `RunnerFleet/compose/compose.yaml` | The fleet: `artifact-cache` and `runner1` … `runner5` on network `windows-nano-ci` |
-| `RunnerFleet/compose/compose.ci.yaml` | Overrides for the CI test: throwaway volumes, and a connectivity check instead of registering `runner1` |
-| `RunnerFleet/compose/compose.runners.yaml` | Another repository's runners on the fleet's network |
-| `RunnerFleet/compose/compose.nocache.yaml` | For a fleet without the cache (not this one) |
+| `Install-RunnerFleet.ps1` | Installs the pinned `RunnerFleet` release and checks its SHA-256 |
+| `Wrappers.Tests.ps1`, `Install-RunnerFleet.Tests.ps1` | Pester tests of the wrappers, `fleet.psd1` and the installer |
 | `Install-Compose.ps1` | Downloads the pinned `docker-compose.exe` and checks its SHA-256. Neither the host nor the runner image has Compose. |
 | `Stop-ActionRunners.ps1` | Waits for each hand-started runner to go idle, then stops its container |
 | `Start-RunnerFleet.ps1` | Checks free disk space, gets a registration token and runs `compose up --wait` |
 | `Test-FleetDiskSpace.ps1` | Measures the free space on Docker's data-root drive against the fleet's minimum |
 | `test-compose.ps1` | The `Compose files` workflow's test |
+
+The compose files (`compose.yaml` for the cache and `runner1` … `runner5` on network `windows-nano-ci`, `compose.ci.yaml`, `compose.runners.yaml`, `compose.nocache.yaml`) ship inside the module, in its `compose/` folder, and are tested in its repository.
 
 ## Disk space
 
@@ -116,6 +127,16 @@ A runner on a personal account serves exactly one repository, so the fleet's fiv
 
 Run these on the host, in an elevated PowerShell 7 that has `gh` logged in. Never run them from a workflow: a job would stop its own runner.
 
+**Moving from the in-repo copy of the module to the pinned release (ADR 0023)** is a smaller cut-over, between jobs. The compose files are unchanged, so `compose up` leaves the running containers as they are:
+
+```pwsh
+./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose
+./ci/runner-fleet/Start-RunnerFleet.ps1 -WhatIf   # the same five runners, project and network as today; nothing recreated
+./ci/runner-fleet/Start-RunnerFleet.ps1
+```
+
+The steps below are for the original cut-over from hand-started runners.
+
 1. **Have the images.** `windows-nano-gh-runner:2022` is already on the host. Build the cache:
 
    ```cmd
@@ -169,4 +190,6 @@ The `Compose files` workflow (`.github/workflows/compose.yml`) runs `test-compos
 
 Before it starts, it removes any earlier `ci-compose-*` project whose network still holds the test subnet, which a cancelled run leaves behind. The workflow names each project after the run and its attempt, and its last step runs `test-compose.ps1 -CleanupOnly` with `if: always()`, so a cancelled job cleans up too. Cleanup never touches a name without the `ci-compose-` prefix, and never prunes.
 
-`tests/test_compose.py` checks the files' safety rules without docker: process isolation and the pipe, no bind mounts on runners, the token taken from the environment, the fixed cache address inside the subnet, the CI overrides, no owner-specific value in the compose files, and that `fleet.psd1` reproduces the fleet as it was. The module's Pester tests run it against `fleet.psd1` and against an organization's configuration with another prefix, pipe and network and no cache.
+The workflow installs the pinned module first, so a bad hash fails the job before anything starts. The release carries no tests: the module's own CI (Pester, the compose files' safety rules, `compose config` and the same end-to-end test) runs in its repository, and this workflow is the real-host test of each pin.
+
+`tests/test_compose.py` checks what stays in this repository without docker: that `fleet.psd1` declares its schema and reproduces the fleet as it was, that the installer pins a version and a 64-digit SHA-256 and downloads to a file, that the wrappers install the pinned module, and the `Compose files` workflow's ordering, one-at-a-time run and cancellation cleanup.

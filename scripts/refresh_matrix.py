@@ -55,11 +55,11 @@ INDEX_TYPES = {
     "application/vnd.docker.distribution.manifest.list.v2+json",
 }
 # The base image's reference with ${WINDOWS_VERSION} in it: Microsoft's Nano Server or Server Core on MCR, or this
-# account's nanoserver-base (and its -pwsh variant) on Docker Hub (issue #71)
+# account's nanoserver-base (and its -pwshlts and -pwsh variants) on Docker Hub (issue #71)
 BASE_IMAGE_ARG = re.compile(
     r"^ARG BASE_IMAGE=(?P<reference>"
     r"mcr\.microsoft\.com/windows/(?:nanoserver|servercore):ltsc\$\{WINDOWS_VERSION\}-amd64"
-    r"|zippy1981/nanoserver-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwsh)?"
+    r"|zippy1981/nanoserver-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwsh(?:lts)?)?"
     r")\s*$",
     re.MULTILINE,
 )

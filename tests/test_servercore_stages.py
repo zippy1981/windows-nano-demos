@@ -1,6 +1,6 @@
 """A Server Core stage in a Nano Server image must say why it is needed (ADR 0017).
 
-Build and fetch stages default to zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh, which has pwsh, curl,
+Build and fetch stages default to zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts, which has pwsh, curl,
 bsdtar and jq. Server Core is a 5.6 GB pull, so a stage may use it only to harvest system DLLs or executables, run
 an MSI or installer, or do something proven not to work on Nano Server. The comment block directly above its FROM
 must contain "Server Core needed:" and the reason.
@@ -46,7 +46,7 @@ def test_servercore_stage_is_justified(path: Path) -> None:
     assert not bad, (
         f"{path.relative_to(REPO_ROOT).as_posix()} line(s) {bad}: a Server Core stage in a nano-server image needs a "
         f"'{MARKER} <reason>' comment directly above its FROM. For downloads, hashes and unzipping use "
-        "FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh instead (ADR 0017)."
+        "FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts instead (ADR 0017)."
     )
 
 
@@ -57,7 +57,7 @@ def test_servercore_stage_is_justified(path: Path) -> None:
         ("# just a fetch\nFROM mcr.microsoft.com/windows/servercore:ltsc2025 AS fetch\n", [2]),
         ("# Server Core needed: odbc32.dll\nFROM mcr.microsoft.com/windows/servercore:ltsc2025 AS fetch\n", []),
         ("# Server Core needed: x\n\nFROM mcr.microsoft.com/windows/servercore:ltsc2025\n", [3]),
-        ("FROM zippy1981/nanoserver-base:ltsc2025-pwsh AS fetch\n", []),
+        ("FROM zippy1981/nanoserver-base:ltsc2025-pwshlts AS fetch\n", []),
     ],
 )
 def test_detector(text: str, expected: list[int]) -> None:

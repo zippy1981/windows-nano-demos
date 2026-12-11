@@ -18,7 +18,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 
 # Build stage on the PowerShell nanoserver base (pwsh, curl and bsdtar; the Go toolchain needs nothing from Server Core).
 # Only caddy.exe leaves this stage.
-FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS build
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS build
 USER ContainerAdministrator
 
 ENV \

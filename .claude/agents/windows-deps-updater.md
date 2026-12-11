@@ -18,7 +18,7 @@ Notes per tool:
 - PHP for Windows: use the NTS x64 build, and set `PHP_VS_VERSION` to the toolset in the row's note. Old releases move to `/downloads/releases/archives/`, so a pinned URL can 404 even though it was valid before.
 - Node.js: the script reports the newest LTS. Use Current only when the user asks for it.
 - micro editor: the asset is `micro-<ver>-win64.zip`.
-- Base images: Nano Server images build on `zippy1981/nanoserver-base` (ADR 0017), which is pinned and bumped in [windows-nano-baseimages](https://github.com/zippy1981/windows-nano-baseimages), not here; image-refresh rebuilds when its digest changes. Server Core images and build stages use `mcr.microsoft.com/windows/servercore` tags (ltsc2019, ltsc2022, ltsc2025). Fetch and hash-check stages use the `-pwsh` nanoserver base, not Server Core, unless a `Server Core needed:` comment says why. Don't pin tools the base already ships (bsdtar, `jq`, Microsoft Edit, PowerShell 7 in `-pwsh`).
+- Base images: Nano Server images build on `zippy1981/nanoserver-base` (ADR 0017), which is pinned and bumped in [windows-nano-baseimages](https://github.com/zippy1981/windows-nano-baseimages), not here; image-refresh rebuilds when its digest changes. Server Core images and build stages use `mcr.microsoft.com/windows/servercore` tags (ltsc2019, ltsc2022, ltsc2025). Fetch and hash-check stages use the `-pwshlts` nanoserver base, not Server Core, unless a `Server Core needed:` comment says why. Don't pin tools the base already ships (bsdtar, `jq`, Microsoft Edit, PowerShell 7 in `-pwshlts`).
 
 ## Procedure
 

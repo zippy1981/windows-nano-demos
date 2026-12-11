@@ -9,8 +9,8 @@ import pytest
 import refresh_matrix as rm
 
 HUB_TOKEN = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:zippy1981/nanoserver-base:pull"
-HUB_MANIFEST = "https://registry-1.docker.io/v2/zippy1981/nanoserver-base/manifests/ltsc2022-pwsh"
-HUB_BASE = "zippy1981/nanoserver-base:ltsc2022-pwsh"
+HUB_MANIFEST = "https://registry-1.docker.io/v2/zippy1981/nanoserver-base/manifests/ltsc2022-pwshlts"
+HUB_BASE = "zippy1981/nanoserver-base:ltsc2022-pwshlts"
 
 
 def fake_fetch(
@@ -140,6 +140,7 @@ class TestHubBase:
             "mcr.microsoft.com/windows/servercore:ltsc2022-amd64",
         ),
         ("zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}", "zippy1981/nanoserver-base:ltsc2022"),
+        ("zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts", "zippy1981/nanoserver-base:ltsc2022-pwshlts"),
         ("zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh", "zippy1981/nanoserver-base:ltsc2022-pwsh"),
     ],
 )

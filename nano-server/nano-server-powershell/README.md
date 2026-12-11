@@ -55,7 +55,7 @@ build.cmd
 `WINDOWS_VERSION` can be 2019, 2022 or 2025. To build on a different base image, set `BASE_IMAGE` as well, for example:
 
 ```cmd
-set BASE_IMAGE=zippy1981/nanoserver-base:ltsc2025-pwsh
+set BASE_IMAGE=zippy1981/nanoserver-base:ltsc2025-pwshlts
 build.cmd
 ```
 

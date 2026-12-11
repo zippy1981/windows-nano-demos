@@ -38,7 +38,9 @@ The session is not elevated. `Restart-Service docker`, `hcsdiag`, `vssadmin`, `G
 ! pwsh -NoProfile -Command "Start-Process pwsh -Verb RunAs -Wait -ArgumentList '-NoProfile','-Command','Restart-Service docker -Force'"
 ```
 
-For diagnostics whose output you need back, write them as a script in the scratchpad that writes a report file, have the user run it the same way, and then read the file.
+For diagnostics whose output you need back, use a script that writes a report file, have the user run it the same way, and then read the file. For storage, `scripts/Get-DockerStorageReport.ps1` is that script (section 6).
+
+The UAC prompt can open behind other windows, and it fails as "The operation was canceled by the user" if it's declined or not answered. If that keeps happening, have the user open an administrator terminal themselves and run the script there.
 
 ## 4. Restart the docker service, only between jobs
 
@@ -48,6 +50,14 @@ For diagnostics whose output you need back, write them as a script in the scratc
 4. Every runner and the cache use `restart: unless-stopped`, so they come back by themselves. A runner can log `A session for this runner already exists` once and then reconnect. Wait for all seven to show online in GitHub before re-running jobs.
 
 Restarting `dockerd` doesn't reset the Windows container service (HCS), so a container whose layer is locked can still fail to start afterwards.
+
+**Check for a second `dockerd`.** On 2026-12-11, 20 minutes after a restart, an old daemon was still running beside the new one. It held 15 layer folders open, which made the artifact cache fail with "ActivateLayer ... being used by another process". The service's daemon is `C:\docker\dockerd.exe`, whose parent is `services.exe`. List the running copies with:
+
+```pwsh
+Get-CimInstance Win32_Process -Filter "name='dockerd.exe'" | Select-Object ProcessId, ParentProcessId, CreationDate
+```
+
+An extra one normally exits by itself. The report in section 6 shows which process holds which layer folders. Ask the user before killing anything.
 
 ## 5. A container that still won't start
 
@@ -72,11 +82,26 @@ Restarting `dockerd` doesn't reset the Windows container service (HCS), so a con
 
 ## 6. Then find the space
 
-These are reports for the user, who decides what to delete:
+Have the user run `scripts/Get-DockerStorageReport.ps1` elevated (section 3). It only reads, and it writes `docker-storage-report.txt` and `orphaned-layers.csv`. It reports:
 
-- `docker system df`, and the largest tagged images (`docker images --format '{{.Size}} {{.Repository}}:{{.Tag}}'`).
-- Stopped containers from old experiments (`docker ps -a --filter status=exited`). Remove only your own, with the `safe-docker-cleanup` skill.
-- **Volume Shadow Copy:** shadow storage on C: can grow by gigabytes while Docker rewrites layers. `vssadmin list shadowstorage` (elevated) shows its size, and the Application log (source `VSS`) shows what triggered snapshots. Capping it (`vssadmin resize shadowstorage`) deletes restore points, so that's the user's call.
+- free space;
+- every running `dockerd`;
+- which processes hold layer folders open;
+- the size of each folder under the Docker root;
+- **orphaned layers**;
+- Volume Shadow Copy storage;
+- Defender exclusions.
+
+What it found on this host on 2026-12-11, so you know what to look for:
+
+- **Orphaned layers are most of the disk.** `windowsfilter` was 442 GB, but `docker system df` accounted for 141.6 GB of images. About 300 GB were layer folders no image or container references, left by builds and removals that failed or were cut short. No prune touches them, because Docker doesn't know they exist. Removing them needs Docker stopped, all runners offline and administrator rights, so the user decides. Never remove a folder the report marks `Recent`.
+- **Volume Shadow Copy was not involved.** `vssadmin list shadowstorage` reported no items. The Application log showed some program's snapshot attempts failing with "access denied" every few minutes. That's noise, not disk use. Check before blaming shadow copies.
+- **Defender excluded nothing under the Docker root.** Scanning every layer write slows builds and can lock layer files for a moment. Excluding `C:\ProgramData\docker` and the process `C:\docker\dockerd.exe` (the path from `sc qc docker`; it isn't under Program Files) is the user's decision.
+
+Then, for what Docker itself tracks, again as reports for the user, who decides what to delete:
+
+- `docker system df`, and the largest tagged images (`docker images --format '{{.Size}} {{.Repository}}:{{.Tag}}'`). Their sizes overlap, because images share base layers, so deleting several frees less than their sizes add up to.
+- Leftover CI images (`*:ci-*`) from cancelled runs, and stopped containers from old experiments (`docker ps -a --filter status=exited`). Remove only your own with the `safe-docker-cleanup` skill. Remove anything else only when the user lists it. Use `docker rmi` per image, never a prune, and wait until no runner is busy: deleting images during a build breaks the build's cached layers.
 
 ## Related
 

@@ -97,7 +97,8 @@ if (-not [string]::IsNullOrWhiteSpace($WarnFreeGB)) {
         exit 1
     }
     $warn = $parsed
-}if ($min -eq 0) {
+}
+if ($min -eq 0) {
     Write-Output 'Disk check: off (FLEET_MIN_FREE_GB=0)'
     exit 0
 }

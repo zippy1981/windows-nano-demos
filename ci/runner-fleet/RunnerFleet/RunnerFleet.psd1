@@ -5,8 +5,7 @@
     ModuleVersion        = '0.2.0'
     GUID                 = '6a0c7a52-58e4-4d0b-9d2f-3c1d3b1f7e21'
     Author               = 'Justin Dearing'
-    CompanyName          = 'zippy1981'
-    Copyright            = '(c) Justin Dearing. All rights reserved.'
+    Copyright            = '(c) Justin Dearing.'
     Description          = 'Start, scale, drain and test self-hosted GitHub Actions runners in Windows containers under docker compose, with a free disk space guard.'
     PowerShellVersion    = '7.4'
     CompatiblePSEditions = @('Core')
@@ -27,7 +26,7 @@
     PrivateData          = @{
         PSData = @{
             Tags       = @('GitHub', 'Actions', 'runner', 'Windows', 'containers', 'docker', 'compose', 'nanoserver')
-            ProjectUri = 'https://github.com/zippy1981/windows-nano-demos/tree/main/ci/runner-fleet'
+            ProjectUri = 'https://github.com/kothar-hq/windows-runner-fleet'
         }
     }
 }

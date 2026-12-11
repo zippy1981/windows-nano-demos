@@ -4,8 +4,8 @@ answer is printed.
 
     uv run python scripts/check_versions.py [--outdated] [--json] [--only NODE_VERSION,PHP_VERSION]
 
-A pin is any `<NAME>_VERSION=<value>` in an ENV or ARG line, except WINDOWS_VERSION. Every pin needs an entry in
-SOURCES; tests/test_check_versions.py fails when a Dockerfile adds one that doesn't have it.
+A pin is any `<NAME>_VERSION=<value>` in an ENV or ARG line, except WINDOWS_VERSION. The RunnerFleet module's pin
+(ci/runner-fleet/Install-RunnerFleet.ps1, ADR 0023) is checked too. Every pin needs an entry in SOURCES; tests/test_check_versions.py fails when a Dockerfile adds one that doesn't have it.
 """
 
 from __future__ import annotations
@@ -27,6 +27,9 @@ IMAGE_ROOTS = ("nano-server", "server-core")
 # ANTIWORD_VERSION has no upstream releases to check (0.37 dates from 2005)
 IGNORED_PINS = {"WINDOWS_VERSION", "PHP_VS_VERSION", "ANTIWORD_VERSION"}
 PIN = re.compile(r"\b(?P<name>[A-Z][A-Z0-9_]*_VERSION)=(?P<value>\"[^\"]*\"|[^\s\"\\]+)")
+# The RunnerFleet release this repository runs: the installer's -Version default
+RUNNERFLEET_INSTALLER = "ci/runner-fleet/Install-RunnerFleet.ps1"
+RUNNERFLEET_PIN = re.compile(r"\[string\]\$Version\s*=\s*'(\d+\.\d+\.\d+)'")
 
 # Pin name -> (kind, argument, note). The kinds are the fetchers in latest().
 SOURCES: dict[str, tuple[str, str, str]] = {
@@ -62,6 +65,11 @@ SOURCES: dict[str, tuple[str, str, str]] = {
     "OPENSSH_VERSION": ("github", "PowerShell/Win32-OpenSSH", ""),
     "STACKABLE_ODBC_VERSION": ("github", "stackabletech/stackable-odbc-sqlite", ""),
     "FAR_VERSION": ("far", "", "stable build; set FAR_BUILD and FAR_DATE as shown"),
+    "RUNNERFLEET_VERSION": (
+        "github",
+        "kothar-hq/windows-runner-fleet",
+        "also update -Sha256 in the installer from the release's SHA256SUMS",
+    ),
 }
 
 Fetch = Callable[[str, dict[str, str]], bytes]
@@ -91,7 +99,7 @@ def http_get(url: str, headers: dict[str, str]) -> bytes:
 
 
 def find_pins(root: Path = REPO_ROOT) -> list[Pin]:
-    """Every *_VERSION pin with a literal value, in Dockerfile order. `GO_VERSION=${GO_VERSION}` copies an ARG."""
+    """Every *_VERSION pin with a literal value, in Dockerfile order, then the RunnerFleet installer's. `GO_VERSION=${GO_VERSION}` copies an ARG."""
     pins: list[Pin] = []
     for folder in IMAGE_ROOTS:
         for path in sorted((root / folder).glob("*/Dockerfile")):
@@ -105,6 +113,9 @@ def find_pins(root: Path = REPO_ROOT) -> list[Pin]:
                         continue
                     seen.add(name)
                     pins.append(Pin(path.relative_to(root).as_posix(), name, value))
+    installer = root / RUNNERFLEET_INSTALLER
+    if installer.is_file() and (match := RUNNERFLEET_PIN.search(installer.read_text(encoding="utf-8"))):
+        pins.append(Pin(RUNNERFLEET_INSTALLER, "RUNNERFLEET_VERSION", match[1]))
     return pins
 
 

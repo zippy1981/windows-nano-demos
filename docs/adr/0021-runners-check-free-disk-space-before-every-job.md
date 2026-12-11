@@ -1,6 +1,7 @@
 # 0021. Runners check free disk space before every job
 
 - Status: Proposed
+- Superseded in part by [0023](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md): the start-time disk check moved into the module in kothar-hq/windows-runner-fleet.
 - Date: 2026-12-10
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0015](0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [fleet README](../../ci/runner-fleet/README.md)
 

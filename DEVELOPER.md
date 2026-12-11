@@ -121,6 +121,7 @@ Two plans look at filling Nano Server's gaps with open-source builds of the miss
 | Lint the workflows (pinned actionlint, downloaded once) | `uv run python scripts/actionlint.py` | `actionlint`, `workflow-author` |
 | Why containers won't build or run on this host | `./scripts/Test-ContainerHost.ps1` | `container-host-check`, `windows-host-doctor` |
 | Is there enough free space on Docker's data-root drive for the runner fleet (ADR 0021) | `./ci/runner-fleet/Test-FleetDiskSpace.ps1` | `cicd-engineer` |
+| Install the pinned RunnerFleet module, checked against its SHA-256 (ADR 0023; the module lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet)) | `./ci/runner-fleet/Install-RunnerFleet.ps1` | `cicd-engineer` |
 | The mechanical part of a governance audit | `uv run pytest -q --tb=line` | `governance-scan`, `governance` |
 
 ### Scaffolding a new image

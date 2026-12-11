@@ -3,7 +3,7 @@
 Starts self-hosted runners for another repository, on the runner fleet's network and artifact cache.
 .DESCRIPTION
 A wrapper around Start-RepoRunner in the RunnerFleet module, kept so existing commands still work.
-See Get-Help Start-RepoRunner after Import-Module ./ci/runner-fleet/RunnerFleet.
+See Get-Help Start-RepoRunner after Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1).
 .PARAMETER Repo
 The repository, owner/name.
 .PARAMETER Count
@@ -48,6 +48,6 @@ param(
     [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+Import-Module (& (Join-Path $PSScriptRoot 'Install-RunnerFleet.ps1')) -Force
 if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Start-RepoRunner @PSBoundParameters

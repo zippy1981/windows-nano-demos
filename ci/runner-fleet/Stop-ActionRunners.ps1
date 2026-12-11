@@ -4,7 +4,7 @@ Drains and stops the GitHub Actions runner containers running on this host.
 .DESCRIPTION
 A wrapper around Stop-ActionRunner in the RunnerFleet module, kept so existing commands still work. Run it on the
 host, never from a workflow job: a job would stop its own runner.
-See Get-Help Stop-ActionRunner after Import-Module ./ci/runner-fleet/RunnerFleet.
+See Get-Help Stop-ActionRunner after Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1).
 .PARAMETER Repo
 The repository of runners whose RUNNER_URL doesn't say.
 .PARAMETER NamePattern
@@ -46,6 +46,6 @@ param(
     [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+Import-Module (& (Join-Path $PSScriptRoot 'Install-RunnerFleet.ps1')) -Force
 if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Stop-ActionRunner @PSBoundParameters

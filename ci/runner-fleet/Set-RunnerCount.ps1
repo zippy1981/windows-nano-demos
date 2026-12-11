@@ -4,7 +4,7 @@ Scales the compose runner projects up or down, for example to one runner each wh
 .DESCRIPTION
 A wrapper around Set-RunnerCount in the RunnerFleet module, kept so existing commands still work. Starting runners
 is refused below -MinFreeGB free on Docker's data-root drive unless -SkipDiskCheck (ADR 0021).
-See Get-Help Set-RunnerCount after Import-Module ./ci/runner-fleet/RunnerFleet.
+See Get-Help Set-RunnerCount after Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1).
 .PARAMETER Count
 How many runners each project keeps running.
 .PARAMETER Project
@@ -34,6 +34,6 @@ param(
     [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+Import-Module (& (Join-Path $PSScriptRoot 'Install-RunnerFleet.ps1')) -Force
 if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Set-RunnerCount @PSBoundParameters

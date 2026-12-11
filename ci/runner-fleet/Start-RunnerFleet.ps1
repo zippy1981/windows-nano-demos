@@ -4,7 +4,7 @@ Starts the runner fleet: the artifact cache and the self-hosted runners under do
 .DESCRIPTION
 A wrapper around Start-RunnerFleet in the RunnerFleet module, kept so existing commands still work. It refuses to
 start below -MinFreeGB free on Docker's data-root drive unless -SkipDiskCheck (ADR 0021).
-See Get-Help Start-RunnerFleet after Import-Module ./ci/runner-fleet/RunnerFleet.
+See Get-Help Start-RunnerFleet after Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1).
 .PARAMETER Repo
 The repository the runners serve.
 .PARAMETER Count
@@ -48,6 +48,6 @@ param(
     [string]$ConfigPath
 )
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'RunnerFleet') -Force
+Import-Module (& (Join-Path $PSScriptRoot 'Install-RunnerFleet.ps1')) -Force
 if (-not $PSBoundParameters.ContainsKey('ConfigPath')) { $PSBoundParameters['ConfigPath'] = Join-Path $PSScriptRoot 'fleet.psd1' }
 Start-RunnerFleet @PSBoundParameters

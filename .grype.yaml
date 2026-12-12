@@ -1,0 +1,13 @@
+# Grype ignore rules for findings shown not to apply (docs/adr/0025). scripts/scan-sbom.sh passes this file with
+# --config, and lists every finding a rule suppresses in the scan summary, so nothing is hidden.
+#
+# This file starts empty, and every ignore needs a reason. A rule names one advisory, one package and one location, says
+# in `reason` what was checked and when, and goes as soon as its reason stops being true:
+#
+#   ignore:
+#     - vulnerability: GHSA-xxxx-xxxx-xxxx
+#       reason: What shows the vulnerable code is never loaded or reached (checked YYYY-MM-DD)
+#       package:
+#         name: the-package
+#         location: "**/path/inside/the/image/or/zip/**"
+ignore: []

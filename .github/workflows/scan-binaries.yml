@@ -1,0 +1,165 @@
+# Scans the tools the Dockerfiles download at pinned versions (docs/adr/0025). For each tool in scripts/binary_pins.py it
+# downloads the pinned file (the version comes from scripts/check_versions.py's pins, so a bump in a Dockerfile changes what
+# is scanned), checks the SHA-256 where the Dockerfile pins one, checks every .exe and .dll for ASLR and DEP, writes an SBOM
+# with Syft, and scans it with Grype. Findings go to code scanning, anchored at the tool's version pin in its Dockerfile.
+#
+# On pull requests this only reports: the summary lists the findings and the job stays green, because a new check should
+# be seen to work before it blocks. On main, on the weekly run and by hand, a vulnerability with a fix, high or critical,
+# fails the tool's check. The weekly run catches advisories published after a pin was set.
+#
+# Covered: go, php, node, pandoc and micro. The other pinned tools (MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano,
+# llvm-mingw, Rust, OpenSSH, Far, the PowerShell modules, the Docker CLI and the Actions runner) are follow-ups. See the
+# issue linked from ADR 0025. The Go image also builds older Go lines in its matrix; only the Dockerfile's default is scanned.
+#
+# No path filters, so a green check means the scan ran. GitHub-hosted runners only: the scanners run as Linux containers.
+name: Scan binaries
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '11 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+  UV_PYTHON: '3.14'
+  UV_PYTHON_PREFERENCE: only-managed
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: The tools to scan
+        id: matrix
+        run: echo "matrix=$(uv run python scripts/binary_pins.py matrix)" >>"${GITHUB_OUTPUT}"
+
+  scan:
+    name: Scan ${{ matrix.tool }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      TOOL: ${{ matrix.tool }}
+      # Report only on pull requests (see the header); anything else fails on a vulnerability with a fix, high or worse
+      FAIL_ON: ${{ github.event_name == 'pull_request' && 'none' || 'high' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install
+        run: uv sync --locked
+
+      # Downloads to a file and unpacks from the file, never through a pipe (tests/test_no_tar_from_pipe.py)
+      - name: Download the pinned ${{ matrix.tool }}
+        id: tool
+        run: |
+          uv run python scripts/binary_pins.py fetch "${TOOL}" --out "${RUNNER_TEMP}/tools" | tee fetch.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' fetch.json >>"${GITHUB_OUTPUT}"
+          {
+            echo "**${TOOL} $(jq -r .version fetch.json)**: $(jq -r .url fetch.json)"
+            echo
+            if [ "$(jq -r .sha256_verified fetch.json)" = true ]; then pinned="matches the Dockerfile's pin"; else pinned="the Dockerfile pins none, so add one"; fi
+            echo "SHA-256 $(jq -r .sha256 fetch.json) (${pinned})"
+            echo
+            if [ "${FAIL_ON}" = none ]; then
+              echo "> Report only on pull requests: findings below don't fail this check. On main and on the weekly run, a vulnerability with a fix, high or critical, does."
+            else
+              echo "> A vulnerability with a fix, high or critical, fails this check."
+            fi
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      # Third-party files, so this reports and never fails: this repo can't relink them
+      - name: Check exploit mitigations
+        shell: pwsh
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+        run: |
+          $r = ./scripts/Test-PeHardening.ps1 -Path $env:FILES -Exclude '*'
+          $native = @($r | Where-Object Kind -EQ Native)
+          $lacking = @($r | Where-Object { -not ($_.DynamicBase -and $_.NxCompat -and ($_.Kind -ne 'Native' -or ($_.Relocations -and $_.HighEntropyVA))) })
+          $native | Format-Table Name, DynamicBase, Relocations, HighEntropyVA, NxCompat, ControlFlowGuard, Signed -AutoSize | Out-String -Width 220
+          "$(@($r).Count) executables and DLLs checked ($($native.Count) native); $($lacking.Count) lack ASLR or DEP (reported only)." >> $env:GITHUB_STEP_SUMMARY
+          foreach ($file in $lacking) { "- $($file.Name)" >> $env:GITHUB_STEP_SUMMARY }
+
+      # Syft catalogues what it can read from the files (Go modules in micro and the Go toolchain, the Node.js binary).
+      # The tool itself is added with its NVD name where it has one, because C and Haskell programs carry no metadata.
+      - name: Write the SBOM with Syft
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+          VERSION: ${{ steps.tool.outputs.version }}
+          CPE: ${{ steps.tool.outputs.cpe }}
+        run: |
+          # Syft runs as the runner user; the image's /tmp isn't writable by it, so a host folder stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${FILES}:/scan:ro" --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" dir:/scan --source-name "${TOOL}" --source-version "${VERSION}" \
+            --output cyclonedx-json=/out/syft.cdx.json
+          jq --arg n "${TOOL}" --arg v "${VERSION}" --arg c "${CPE}" '
+            if $c == "" then . else
+              .components += [{type: "application", "bom-ref": "pin:\($n)@\($v)", name: $n, version: $v, cpe: $c}]
+            end' sbom/syft.cdx.json >"sbom/${TOOL}.cdx.json"
+          rm sbom/syft.cdx.json
+          echo "$(jq '.components | length' "sbom/${TOOL}.cdx.json") components in the SBOM"
+
+      - name: Scan for known vulnerabilities
+        env:
+          VERSION: ${{ steps.tool.outputs.version }}
+          DOCKERFILE: ${{ steps.tool.outputs.dockerfile }}
+          LINE: ${{ steps.tool.outputs.line }}
+        run: |
+          fail=()
+          if [ "${FAIL_ON}" != none ]; then fail=(--fail-on "${FAIL_ON}"); fi
+          bash scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "binaries/${TOOL}" --config .grype.yaml \
+            --title "${TOOL} ${VERSION}" "${fail[@]}" "sbom/${TOOL}.cdx.json" "results/${TOOL}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ matrix.tool }}
+          path: sbom/*.cdx.json
+          retention-days: 14
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results

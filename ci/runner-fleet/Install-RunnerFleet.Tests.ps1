@@ -102,4 +102,5 @@ Describe 'Install-RunnerFleet.ps1' {
         { & $script:installer -Version latest -Destination $script:dest } | Should -Throw
         { & $script:installer -Sha256 ABC -Destination $script:dest } | Should -Throw
     }
+
 }

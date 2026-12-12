@@ -11,6 +11,9 @@ is deleted and the script throws. The zip is unpacked under <Destination>\<Versi
 reuses that install when the kept zip still has the pinned SHA-256, and downloads again otherwise or with -Force.
 
 To move the pin, change both defaults below to the new release's version and its SHA256SUMS entry.
+
+To try another release without a commit, pass -Version and -Sha256 together. The Compose files workflow does that
+when the repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 are set.
 .PARAMETER Version
 The release to install, as X.Y.Z. Defaults to the version this repository is pinned to.
 .PARAMETER Sha256
@@ -28,9 +31,9 @@ Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1)
 [OutputType([string])]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '0.3.0',
+    [string]$Version = '0.4.0',
     [ValidatePattern('^[0-9a-f]{64}$')]
-    [string]$Sha256 = '1944017cdd3bf9401c9841de242bfa74903161ee82ee35e50c6ab2b52bd9464a',
+    [string]$Sha256 = 'a727a0e696659fe00a123bc329932ce4c51d9b1e907e41643cc0740c7808f35c',
     [string]$Destination = (Join-Path ($env:LOCALAPPDATA ?? [IO.Path]::GetTempPath()) 'RunnerFleet'),
     [switch]$Force
 )

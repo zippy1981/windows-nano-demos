@@ -8,6 +8,11 @@ See Get-Help Start-RepoRunner after Import-Module (./ci/runner-fleet/Install-Run
 The repository, owner/name.
 .PARAMETER Count
 How many runners, 1 to 5.
+.PARAMETER PerContainer
+Runners in each container, 1 to 16 (RunnerFleet 0.4.0). Overrides Runner.PerContainer in fleet.psd1; this repository's
+fleet runs one per container.
+.PARAMETER RegistrationTimeoutSeconds
+With more than one runner per container, how long to wait for every runner to register before failing (0 checks once).
 .PARAMETER Project
 The compose project.
 .PARAMETER NamePrefix
@@ -36,6 +41,8 @@ A registration token to use instead of asking gh for one. Never written anywhere
 param(
     [Parameter(Mandatory)][string]$Repo,
     [ValidateRange(1, 5)][int]$Count,
+    [ValidateRange(1, 16)][int]$PerContainer,
+    [ValidateRange(0, 3600)][int]$RegistrationTimeoutSeconds,
     [string]$Project,
     [string]$NamePrefix,
     [string]$RunnerImage,

@@ -36,7 +36,11 @@ We will scan three things, with tools that run in pinned containers or as SHA-pi
    - Syft writes a CycloneDX SBOM, with the tool's NVD CPE added where its files carry no package metadata, and Grype scans it (`scripts/scan-sbom.sh`, `.grype.yaml`). Findings go to code scanning, anchored at the tool's version pin in its Dockerfile.
    - **On pull requests the scan only reports.** A new check should be seen to work before it blocks. On `main`, on the weekly run and by hand, a vulnerability with a fix, high or critical, fails the tool's check.
    - **Covered first:** Go, PHP, Node.js, Pandoc and micro. The rest of the pinned downloads follow in a separate issue: MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano, llvm-mingw, Rust and rustup, OpenSSH, Far, the PowerShell modules, the Docker CLI and the Actions runner, and the Go image's older release lines.
-3. **The published images** (`scan-images.yml`): added by the pull request after that.
+3. **The published images** (`scan-images.yml`), weekly, by hand, and after each image refresh that publishes (`image-refresh.yml` calls it for the images it rebuilt).
+   - `scripts/scan_images.py` lists the images and tags from the caller workflows, through `refresh_matrix.py`'s discovery: every variant and Windows version, under the moving tag the refresh publishes. A new image is scanned with no edit.
+   - Syft catalogues each tag straight from Docker Hub, and the SBOM is split by layer at the image's base (the `base.name` and `base.digest` labels the publish step writes: `zippy1981/nanoserver-base` or Microsoft's Server Core). What the layers after the base contain is what the image adds, and Grype scans that: a vulnerability with a fix, high or critical, fails the check and goes to code scanning, anchored at the Dockerfile's final `FROM`. The base's SBOM is kept as an artifact but not scanned here; Windows' own files match advisories Microsoft may have backported, and the tools in nanoserver-base are scanned by windows-nano-baseimages.
+   - The scan warns when the image's base has moved since it was built.
+   - **On a pull request the scan only informs,** and says so in its summary: it reads the tags already published, not what the pull request builds. It runs only when the scan itself changes, and covers ltsc2025 only.
 
 Alongside the scans, the workflows are hardened, and tests keep them that way:
 

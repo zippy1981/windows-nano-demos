@@ -90,6 +90,19 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
+  # Scan what was just published (docs/adr/0025). A separate job, so a finding never fails or blocks the refresh, and
+  # it scans only the images the refresh rebuilt. Hosted runners only; scan-images.yml reads Docker Hub.
+  scan:
+    needs: [detect, refresh]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'skipped' }}
+    permissions:
+      contents: read
+      # scan-images.yml uploads its findings to code scanning
+      security-events: write
+    uses: ./.github/workflows/scan-images.yml
+    with:
+      images: ${{ toJSON(fromJSON(needs.detect.outputs.matrix).*.image) }}
+
   notify:
     needs: [detect, refresh]
     if: always() && github.ref == 'refs/heads/main'

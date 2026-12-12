@@ -19,6 +19,7 @@ from repo_conventions import (
     SMOKE_TEST,
     WINDOWS_VERSION_EXCEPTIONS,
     WINDOWS_VERSIONS,
+    WORKFLOWS_DIR,
     all_jobs,
     callers_of_reusable,
     image_context,
@@ -498,3 +499,29 @@ class TestDocsSyncWorkflow:
         text = json.dumps(job)
         assert "Publish-DockerHubDocs.ps1" in text
         assert "docker push" not in text and "DELETE" not in text, f"{DOCS_SYNC_WORKFLOW} must not push or delete"
+
+
+class TestImageScan:
+    """ADR 0025: the published images are scanned from GitHub-hosted runners, with no secrets."""
+
+    def test_the_refresh_scans_what_it_published_without_secrets(self) -> None:
+        scan = jobs(workflows()[REFRESH_WORKFLOW])["scan"]
+        assert scan["uses"] == "./.github/workflows/scan-images.yml"
+        assert "secrets" not in scan, "the scan reads public images; it must not get the Docker Hub secrets"
+        assert "github.ref == 'refs/heads/main'" in scan["if"], "scan only what was published, and that is main"
+        assert set(scan["needs"]) >= {"refresh"}, "scan after the refresh has published"
+        assert scan["permissions"] == {"contents": "read", "security-events": "write"}
+
+    def test_a_scan_finding_cannot_fail_the_refresh_notification(self) -> None:
+        notify = jobs(workflows()[REFRESH_WORKFLOW])["notify"]
+        assert "scan" not in notify["needs"], "the refresh issue reports the refresh, not the scan"
+
+    def test_scan_images_is_callable_and_scheduled(self) -> None:
+        triggers = workflows()["scan-images.yml"]["on"]
+        assert {"workflow_call", "schedule", "workflow_dispatch", "pull_request"} <= set(triggers)
+        assert "pull_request_target" not in triggers
+
+    def test_scan_images_is_informational_on_pull_requests(self) -> None:
+        text = (WORKFLOWS_DIR / "scan-images.yml").read_text(encoding="utf-8")
+        assert "github.event_name == 'pull_request' && 'none' || 'high'" in text
+        assert "Informational on pull requests" in text, "the summary must say a pull request's run only reports"

@@ -47,7 +47,13 @@ jobs:
 
       # The module lives in kothar-hq/windows-runner-fleet (ADR 0023). This downloads the release the installer pins and
       # checks its SHA-256, or reuses a verified install; a mismatch fails the job.
+      # The repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 try another release without a commit: set
+      # both, from the release's SHA256SUMS (the installer refuses one without the other). Unset, they're empty and the
+      # installer's pins apply.
       - name: Install the pinned RunnerFleet module
+        env:
+          RUNNERFLEET_VERSION: ${{ vars.RUNNERFLEET_VERSION }}
+          RUNNERFLEET_SHA256: ${{ vars.RUNNERFLEET_SHA256 }}
         run: |
           $module = ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose
           Import-Module $module -Force

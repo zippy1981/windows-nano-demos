@@ -102,4 +102,46 @@ Describe 'Install-RunnerFleet.ps1' {
         { & $script:installer -Version latest -Destination $script:dest } | Should -Throw
         { & $script:installer -Sha256 ABC -Destination $script:dest } | Should -Throw
     }
+
+    Context 'RUNNERFLEET_VERSION and RUNNERFLEET_SHA256' {
+        AfterEach { Remove-Item Env:RUNNERFLEET_VERSION, Env:RUNNERFLEET_SHA256 -ErrorAction SilentlyContinue }
+
+        It 'installs the release they name instead of the pin, with a warning' {
+            $env:RUNNERFLEET_VERSION = '9.9.9'
+            $env:RUNNERFLEET_SHA256 = $script:releaseHash
+            $path = & $script:installer -Destination $script:dest -WarningVariable warnings 3>$null
+            $path | Should -Be (Join-Path $script:dest '9.9.9\RunnerFleet')
+            $global:InstallerDownloads | Should -Be @('https://github.com/kothar-hq/windows-runner-fleet/releases/download/v9.9.9/RunnerFleet-9.9.9.zip')
+            ($warnings -join ' ') | Should -Match 'Installing RunnerFleet 9\.9\.9 from RUNNERFLEET_VERSION'
+        }
+
+        It 'still checks the download against RUNNERFLEET_SHA256' {
+            $env:RUNNERFLEET_VERSION = '9.9.9'
+            $env:RUNNERFLEET_SHA256 = $script:otherHash
+            { & $script:installer -Destination $script:dest 3>$null } | Should -Throw '*failed its SHA-256 check*'
+        }
+
+        It 'refuses <Set> alone' -ForEach @(@{ Set = 'RUNNERFLEET_VERSION'; Value = '9.9.9' }, @{ Set = 'RUNNERFLEET_SHA256'; Value = ('a' * 64) }) {
+            Set-Item -Path "Env:$Set" -Value $Value
+            { & $script:installer -Destination $script:dest } | Should -Throw '*only together*'
+            $global:InstallerDownloads | Should -BeNullOrEmpty
+        }
+
+        It 'refuses a malformed <Name>' -ForEach @(
+            @{ Name = 'version'; Version = '9.9'; Sha256 = ('a' * 64); Message = '*not X.Y.Z*' }
+            @{ Name = 'hash'; Version = '9.9.9'; Sha256 = ('A' * 64); Message = '*64 lower-case hex*' }
+        ) {
+            $env:RUNNERFLEET_VERSION = $Version
+            $env:RUNNERFLEET_SHA256 = $Sha256
+            { & $script:installer -Destination $script:dest } | Should -Throw $Message
+            $global:InstallerDownloads | Should -BeNullOrEmpty
+        }
+
+        It 'lets -Version and -Sha256 win over them' {
+            $env:RUNNERFLEET_VERSION = '1.2.3'
+            $env:RUNNERFLEET_SHA256 = ('b' * 64)
+            $path = & $script:installer -Version 9.9.9 -Sha256 $script:releaseHash -Destination $script:dest
+            $path | Should -Be (Join-Path $script:dest '9.9.9\RunnerFleet')
+        }
+    }
 }

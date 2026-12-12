@@ -105,6 +105,22 @@ def test_installer_downloads_the_release_from_the_modules_repository() -> None:
     assert "https://github.com/kothar-hq/windows-runner-fleet/releases/download/v$Version/" in INSTALLER_TEXT
 
 
+def test_installer_takes_an_override_only_as_a_version_and_hash_pair() -> None:
+    assert "$env:RUNNERFLEET_VERSION" in INSTALLER_TEXT and "$env:RUNNERFLEET_SHA256" in INSTALLER_TEXT
+    assert "only together" in INSTALLER_TEXT, "one override without the other must be refused"
+
+
+def test_compose_workflow_passes_the_override_variables_to_the_installer() -> None:
+    steps = load_workflow(WORKFLOWS_DIR / "compose.yml")["jobs"]
+    install = [
+        s for job in steps.values() for s in job.get("steps", []) if "Install-RunnerFleet.ps1" in s.get("run", "")
+    ]
+    assert install, "the Compose files workflow installs the module"
+    env = install[0].get("env", {})
+    assert env.get("RUNNERFLEET_VERSION") == "${{ vars.RUNNERFLEET_VERSION }}"
+    assert env.get("RUNNERFLEET_SHA256") == "${{ vars.RUNNERFLEET_SHA256 }}"
+
+
 def test_installer_downloads_to_a_file_and_deletes_a_bad_one() -> None:
     assert re.search(r"curl\.exe .* -o \$partial ", INSTALLER_TEXT), "download to a file, never into a pipe"
     mismatch = INSTALLER_TEXT.split("failed its SHA-256 check")[0]

@@ -11,6 +11,11 @@ is deleted and the script throws. The zip is unpacked under <Destination>\<Versi
 reuses that install when the kept zip still has the pinned SHA-256, and downloads again otherwise or with -Force.
 
 To move the pin, change both defaults below to the new release's version and its SHA256SUMS entry.
+
+To try another release without a commit, set the environment variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256
+together: the Compose files workflow passes the repository variables of the same names. They replace the pinned
+defaults, with a warning, unless -Version or -Sha256 is given. One without the other, or a malformed value, is an
+error. The download is checked against RUNNERFLEET_SHA256 exactly as against the pin.
 .PARAMETER Version
 The release to install, as X.Y.Z. Defaults to the version this repository is pinned to.
 .PARAMETER Sha256
@@ -28,13 +33,29 @@ Import-Module (./ci/runner-fleet/Install-RunnerFleet.ps1)
 [OutputType([string])]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '0.3.0',
+    [string]$Version = '0.4.0',
     [ValidatePattern('^[0-9a-f]{64}$')]
-    [string]$Sha256 = '1944017cdd3bf9401c9841de242bfa74903161ee82ee35e50c6ab2b52bd9464a',
+    [string]$Sha256 = 'a727a0e696659fe00a123bc329932ce4c51d9b1e907e41643cc0740c7808f35c',
     [string]$Destination = (Join-Path ($env:LOCALAPPDATA ?? [IO.Path]::GetTempPath()) 'RunnerFleet'),
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
+
+# An override of the pins, from the environment (GitHub repository variables in CI): both or neither
+$overrideVersion = $env:RUNNERFLEET_VERSION
+$overrideSha256 = $env:RUNNERFLEET_SHA256
+if ($overrideVersion -or $overrideSha256) {
+    if (-not ($overrideVersion -and $overrideSha256)) {
+        throw 'RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 replace the pinned release only together: set both, or neither'
+    }
+    if ($overrideVersion -notmatch '^\d+\.\d+\.\d+$') { throw "RUNNERFLEET_VERSION is '$overrideVersion', not X.Y.Z" }
+    if ($overrideSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'RUNNERFLEET_SHA256 must be the 64 lower-case hex digits of the release SHA256SUMS' }
+    if (-not $PSBoundParameters.ContainsKey('Version') -and -not $PSBoundParameters.ContainsKey('Sha256')) {
+        Write-Warning "Installing RunnerFleet $overrideVersion from RUNNERFLEET_VERSION and RUNNERFLEET_SHA256, not the pinned $Version"
+        $Version = $overrideVersion
+        $Sha256 = $overrideSha256
+    }
+}
 
 $assetName = "RunnerFleet-$Version.zip"
 $url = "https://github.com/kothar-hq/windows-runner-fleet/releases/download/v$Version/$assetName"

@@ -30,7 +30,12 @@ We will scan three things, with tools that run in pinned containers or as SHA-pi
    - gitleaks searches the whole history for secrets. A finding fails the check. `.gitleaks.toml` allowlists test fixtures one rule and one path at a time, with a reason.
    - Dependency review fails a pull request that adds an action with a known vulnerability.
    - OpenSSF Scorecard rates the repo's practices and publishes the score.
-2. **The binaries** the Dockerfiles download at pinned versions (`scan-binaries.yml`): added by the next pull request in this stack.
+2. **The binaries** the Dockerfiles download at pinned versions (`scan-binaries.yml`), on every pull request, on `main`, weekly and by hand, with no path filters.
+   - `scripts/binary_pins.py` reads each tool's version from the pins `scripts/check_versions.py` already finds (so a bump in a Dockerfile changes what is scanned), downloads the file, verifies the SHA-256 where the Dockerfile pins one, and unpacks it from the file, never through a pipe into `tar`. It reports the hash of a download the Dockerfile doesn't pin, so a pin can be added.
+   - `scripts/Test-PeHardening.ps1` reads the PE headers of every `.exe` and `.dll` and reports ASLR (with relocations), 64-bit ASLR and DEP. These are third-party files, so it only reports.
+   - Syft writes a CycloneDX SBOM, with the tool's NVD CPE added where its files carry no package metadata, and Grype scans it (`scripts/scan-sbom.sh`, `.grype.yaml`). Findings go to code scanning, anchored at the tool's version pin in its Dockerfile.
+   - **On pull requests the scan only reports.** A new check should be seen to work before it blocks. On `main`, on the weekly run and by hand, a vulnerability with a fix, high or critical, fails the tool's check.
+   - **Covered first:** Go, PHP, Node.js, Pandoc and micro. The rest of the pinned downloads follow in a separate issue: MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano, llvm-mingw, Rust and rustup, OpenSSH, Far, the PowerShell modules, the Docker CLI and the Actions runner, and the Go image's older release lines.
 3. **The published images** (`scan-images.yml`): added by the pull request after that.
 
 Alongside the scans, the workflows are hardened, and tests keep them that way:
@@ -48,6 +53,7 @@ Alongside the scans, the workflows are hardened, and tests keep them that way:
 - A new workflow with an unpinned action, or a script that interpolates `${{ }}`, fails a check.
 - Pinning to SHAs makes every action update a pull request. Dependabot opens them, and the same required checks run on them.
 - With every action pinned, the repository setting that requires SHA pinning can be turned on (owner action).
+- A new advisory against a pinned tool shows up in code scanning within a week, and blocks the next change on `main`; on a pull request it is only reported until the check has proven itself.
 - Uploading SARIF needs code scanning enabled, and dependency review needs the dependency graph. Until the owner enables them those steps fail.
 - Trivy is left out on purpose: its actions and images were compromised in March 2026.
 

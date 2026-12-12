@@ -48,14 +48,23 @@ jobs:
       # The module lives in kothar-hq/windows-runner-fleet (ADR 0023). This downloads the release the installer pins and
       # checks its SHA-256, or reuses a verified install; a mismatch fails the job.
       # The repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 try another release without a commit: set
-      # both, from the release's SHA256SUMS (the installer refuses one without the other). Unset, they're empty and the
-      # installer's pins apply.
+      # both, from the release's SHA256SUMS. They're passed as -Version and -Sha256, which the installer validates, and
+      # the download is checked against that hash. Unset, they're empty and the installer's pins apply. They reach the
+      # script through env, not ${{ }} in the script, so a variable's value is never run as code.
       - name: Install the pinned RunnerFleet module
         env:
           RUNNERFLEET_VERSION: ${{ vars.RUNNERFLEET_VERSION }}
           RUNNERFLEET_SHA256: ${{ vars.RUNNERFLEET_SHA256 }}
         run: |
-          $module = ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose
+          $release = @{}
+          if ($env:RUNNERFLEET_VERSION -or $env:RUNNERFLEET_SHA256) {
+            if (-not ($env:RUNNERFLEET_VERSION -and $env:RUNNERFLEET_SHA256)) {
+              throw 'Set the repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 together, or neither'
+            }
+            $release = @{ Version = $env:RUNNERFLEET_VERSION; Sha256 = $env:RUNNERFLEET_SHA256 }
+            "::warning title=RunnerFleet override::Installing RunnerFleet $env:RUNNERFLEET_VERSION from the repository variables, not the pinned release"
+          }
+          $module = ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose @release
           Import-Module $module -Force
           "Using RunnerFleet $((Get-Module RunnerFleet).Version) from $module"
 

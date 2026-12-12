@@ -12,10 +12,8 @@ reuses that install when the kept zip still has the pinned SHA-256, and download
 
 To move the pin, change both defaults below to the new release's version and its SHA256SUMS entry.
 
-To try another release without a commit, set the environment variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256
-together: the Compose files workflow passes the repository variables of the same names. They replace the pinned
-defaults, with a warning, unless -Version or -Sha256 is given. One without the other, or a malformed value, is an
-error. The download is checked against RUNNERFLEET_SHA256 exactly as against the pin.
+To try another release without a commit, pass -Version and -Sha256 together. The Compose files workflow does that
+when the repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 are set.
 .PARAMETER Version
 The release to install, as X.Y.Z. Defaults to the version this repository is pinned to.
 .PARAMETER Sha256
@@ -40,22 +38,6 @@ param(
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-
-# An override of the pins, from the environment (GitHub repository variables in CI): both or neither
-$overrideVersion = $env:RUNNERFLEET_VERSION
-$overrideSha256 = $env:RUNNERFLEET_SHA256
-if ($overrideVersion -or $overrideSha256) {
-    if (-not ($overrideVersion -and $overrideSha256)) {
-        throw 'RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 replace the pinned release only together: set both, or neither'
-    }
-    if ($overrideVersion -notmatch '^\d+\.\d+\.\d+$') { throw "RUNNERFLEET_VERSION is '$overrideVersion', not X.Y.Z" }
-    if ($overrideSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'RUNNERFLEET_SHA256 must be the 64 lower-case hex digits of the release SHA256SUMS' }
-    if (-not $PSBoundParameters.ContainsKey('Version') -and -not $PSBoundParameters.ContainsKey('Sha256')) {
-        Write-Warning "Installing RunnerFleet $overrideVersion from RUNNERFLEET_VERSION and RUNNERFLEET_SHA256, not the pinned $Version"
-        $Version = $overrideVersion
-        $Sha256 = $overrideSha256
-    }
-}
 
 $assetName = "RunnerFleet-$Version.zip"
 $url = "https://github.com/kothar-hq/windows-runner-fleet/releases/download/v$Version/$assetName"

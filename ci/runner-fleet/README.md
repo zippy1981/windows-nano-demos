@@ -35,7 +35,7 @@ The module's own tests, and the Compose files' safety rules, run in its reposito
 4. The `Compose files` workflow tests the new release on the fleet's host before the pull request can merge.
 5. After it merges, restart the fleet on the host as in [Restarting the fleet](#restarting-the-fleet).
 
-To try a release in CI before moving the pin, set the repository variables `RUNNERFLEET_VERSION` and `RUNNERFLEET_SHA256` (the release's `SHA256SUMS` entry) under **Settings → Secrets and variables → Actions → Variables**. The `Compose files` workflow passes them to `Install-RunnerFleet.ps1`, which installs that release instead of the pin, with a warning in the log. It refuses one without the other, and still checks the hash. Delete both variables when you're done; the pin in the script is what the host and every other run use. On the host, setting the same two environment variables does the same.
+To try a release in CI before moving the pin, set the repository variables `RUNNERFLEET_VERSION` and `RUNNERFLEET_SHA256` (the release's `SHA256SUMS` entry) under **Settings → Secrets and variables → Actions → Variables**. The `Compose files` workflow passes them to `Install-RunnerFleet.ps1` as `-Version` and `-Sha256`, so it installs that release instead of the pin, with a warning in the log. The workflow refuses one without the other, and the installer still checks the hash. Delete both variables when you're done; the pin in the script is what the host and every other run use. On the host, pass the same two parameters: `./ci/runner-fleet/Install-RunnerFleet.ps1 -Version <x.y.z> -Sha256 <hash>`.
 
 | File | What it does |
 | --- | --- |

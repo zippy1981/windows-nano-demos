@@ -105,11 +105,6 @@ def test_installer_downloads_the_release_from_the_modules_repository() -> None:
     assert "https://github.com/kothar-hq/windows-runner-fleet/releases/download/v$Version/" in INSTALLER_TEXT
 
 
-def test_installer_takes_an_override_only_as_a_version_and_hash_pair() -> None:
-    assert "$env:RUNNERFLEET_VERSION" in INSTALLER_TEXT and "$env:RUNNERFLEET_SHA256" in INSTALLER_TEXT
-    assert "only together" in INSTALLER_TEXT, "one override without the other must be refused"
-
-
 def test_compose_workflow_passes_the_override_variables_to_the_installer() -> None:
     steps = load_workflow(WORKFLOWS_DIR / "compose.yml")["jobs"]
     install = [
@@ -119,6 +114,18 @@ def test_compose_workflow_passes_the_override_variables_to_the_installer() -> No
     env = install[0].get("env", {})
     assert env.get("RUNNERFLEET_VERSION") == "${{ vars.RUNNERFLEET_VERSION }}"
     assert env.get("RUNNERFLEET_SHA256") == "${{ vars.RUNNERFLEET_SHA256 }}"
+    run = install[0]["run"]
+    # Passed to the installer as parameters, only as a pair, and never interpolated into the script
+    assert "Install-RunnerFleet.ps1 -Verbose @release" in run
+    assert "Version = $env:RUNNERFLEET_VERSION; Sha256 = $env:RUNNERFLEET_SHA256" in run
+    assert "together, or neither" in run
+    assert "${{" not in run, "repository variables reach the script through env"
+
+
+def test_installer_reads_no_environment_override() -> None:
+    assert "$env:RUNNERFLEET" not in INSTALLER_TEXT, (
+        "the workflow passes -Version and -Sha256; the installer only takes parameters"
+    )
 
 
 def test_installer_downloads_to_a_file_and_deletes_a_bad_one() -> None:

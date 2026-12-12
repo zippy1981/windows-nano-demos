@@ -110,6 +110,24 @@ A runner on a personal account serves exactly one repository, so the fleet's fiv
 - `-Count` (1–5, default 2), `-NamePrefix`, `-RunnerImage` and `-WhatIf` work as in `Start-RunnerFleet.ps1`.
 - To remove them for good: `& (./ci/runner-fleet/Install-Compose.ps1) -p windows-nano-baseimages down`. Then remove the runners under the repository's **Settings → Actions → Runners**. To stop them for a while, see the next section.
 
+## kothar-hq's organization runners
+
+[`kothar-hq.psd1`](kothar-hq.psd1) runs two more runners on this host, `<COMPUTERNAME>-kothar1` and `-kothar2`, registered to the **kothar-hq organization**, not a repository. Every kothar-hq repository can use them, [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images) first. They carry the label `kothar-windows`, which only workflows meant for this host name.
+
+- **Separate from the fleet:** its own compose project (`windows-nano-kothar`) and network (`172.31.252.0/24`), and no artifact cache. It shares the fleet's `Prefix`, so `Stop-ActionRunners.ps1 -IncludeFleet` drains it with everything else.
+- **Default runner group:** GitHub Free organizations have no other runner groups. The organization's **Default** group must allow public repositories.
+- **Before starting it, the organization must require approval for workflow runs from all outside collaborators** (Settings, Actions, General, *Approval for running fork pull request workflows from contributors*). Otherwise a fork pull request to any public kothar-hq repository could change a workflow to run on this host. windows-runner-fleet-images' SEC-0001 records the model.
+- **`gh` must be logged in as a kothar-hq administrator,** so the module can fetch an organization registration token.
+
+```pwsh
+docker pull docker.io/zippy1981/windows-nano-gh-runner:2022
+./ci/runner-fleet/Start-RunnerFleet.ps1 -ConfigPath ./ci/runner-fleet/kothar-hq.psd1 -WhatIf   # two runners, windows-nano-kothar
+./ci/runner-fleet/Start-RunnerFleet.ps1 -ConfigPath ./ci/runner-fleet/kothar-hq.psd1
+gh api orgs/kothar-hq/actions/runners --jq '.runners[] | "\(.name) \(.status)"'
+```
+
+Restart it with the fleet, as in [Restarting the fleet](#restarting-the-fleet), passing the same `-ConfigPath` to `Start-RunnerFleet.ps1`. Stop only these two with `Set-RunnerCount.ps1 -Project windows-nano-kothar -Count 0`.
+
 ## Fewer runners for a while
 
 `Set-RunnerCount.ps1` keeps `runner1` to `runner<Count>` running in every runner project (the fleet and each repository's runners) and stops the rest. It never touches the artifact cache.

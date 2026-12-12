@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-Pester tests for the wrapper scripts and fleet.psd1 in ci/runner-fleet/, against the pinned RunnerFleet release.
+Pester tests for the wrapper scripts, fleet.psd1 and kothar-hq.psd1 in ci/runner-fleet/, against the pinned RunnerFleet release.
 .DESCRIPTION
 Installs the pinned module with Install-RunnerFleet.ps1 (it reuses an existing verified install, and downloads the
 release from GitHub otherwise), then checks that every wrapper takes the parameters of the module function it calls,
-and that fleet.psd1 is valid for that release. Starts, stops and registers nothing.
+and that fleet.psd1 and kothar-hq.psd1 are valid for that release. Starts, stops and registers nothing.
 .EXAMPLE
 Invoke-Pester -Path ./ci/runner-fleet/Wrappers.Tests.ps1
 #>
@@ -78,5 +78,48 @@ Describe 'fleet.psd1' {
     It 'finds the cache''s build context relative to the file' {
         $script:repo.CacheBuildContext | Should -Be ([IO.Path]::GetFullPath((Join-Path $script:fleetDir '../../nano-server/nano-server-artifact-cache')))
         Test-Path $script:repo.CacheBuildContext | Should -BeTrue
+    }
+}
+
+Describe 'kothar-hq.psd1' {
+    BeforeAll {
+        $script:org = Get-FleetConfig -Path (Join-Path $script:fleetDir 'kothar-hq.psd1') -ComputerName HOST
+        $script:repo = Get-FleetConfig -Path $script:repoConfig -ComputerName HOST
+    }
+
+    It 'names the schema the pinned release reads' {
+        $script:org.SchemaVersion | Should -Be 1
+    }
+
+    It 'registers two organization runners for kothar-hq in its Default group' {
+        $script:org.Scope | Should -Be 'Org'
+        $script:org.Url | Should -Be 'https://github.com/kothar-hq'
+        $script:org.RunnerGroup | Should -BeNullOrEmpty -Because 'GitHub Free organizations only have the Default group'
+        $script:org.RunnerCount | Should -Be 2
+        $script:org.RunnerNames | Select-Object -First 2 | Should -Be @('HOST-kothar1', 'HOST-kothar2')
+        $script:org.RunnerImage | Should -Be $script:repo.RunnerImage
+    }
+
+    It 'carries the kothar-windows label that only workflows meant for this host name' {
+        $script:org.RunnerLabels -split ',' | Should -Contain 'kothar-windows'
+        $script:repo.RunnerLabels -split ',' | Should -Not -Contain 'kothar-windows'
+    }
+
+    It 'is its own compose project on its own network, apart from the fleet and the Compose test' {
+        $script:org.Project | Should -Be 'windows-nano-kothar'
+        $script:org.Project | Should -Not -Be $script:repo.Project
+        $script:org.NetworkName | Should -Not -Be $script:repo.NetworkName
+        $script:org.Subnet | Should -Be '172.31.252.0/24'
+        $script:org.Subnet | Should -Not -BeIn @($script:repo.Subnet, '172.31.251.0/24')
+        $script:org.CacheEnabled | Should -BeFalse
+    }
+
+    It 'shares the fleet''s prefix, so Stop-ActionRunners.ps1 -IncludeFleet drains it too' {
+        $script:org.Prefix | Should -Be $script:repo.Prefix
+        $script:org.Project | Should -BeLike "$($script:repo.Prefix)*"
+    }
+
+    It 'keeps the fleet''s disk minimum' {
+        $script:org.MinFreeGB | Should -Be $script:repo.MinFreeGB
     }
 }

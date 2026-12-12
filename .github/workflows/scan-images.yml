@@ -152,7 +152,7 @@ jobs:
               def layers: .properties[]? | select(.name | test("^syft:location:[0-9]+:layerID$")) | .value;
               .components |= map(select(any(layers; true) and (any(layers; . as $l | $ours[0] | any(. == $l)) == $want)))
               | [.components[]."bom-ref"] as $refs
-              | .dependencies |= map(select(.ref as $r | $refs | index($r)))
+              | if has("dependencies") then .dependencies |= map(select(.ref as $r | $refs | index($r))) else . end
             ' sbom/image.cdx.json >"$2"
           }
           split true sbom/added.cdx.json

@@ -1,0 +1,32 @@
+[
+  {
+    "code": "0xFF",
+    "name": "",
+    "hint": "The shell (pwsh or cmd) died without printing an error. Known cause: Expand-Archive crashes pwsh silently on the ltsc2019 and ltsc2022 -pwsh bases; extract with tar instead."
+  },
+  {
+    "code": "0xC0000135",
+    "name": "STATUS_DLL_NOT_FOUND",
+    "hint": "A DLL the program imports is missing. On Nano Server a 32-bit exe also fails this way, because there is no WoW64. Copy the DLL from a servercore stage (DEVELOPER.md, step 3)."
+  },
+  {
+    "code": "0xC0000139",
+    "name": "STATUS_ENTRYPOINT_NOT_FOUND",
+    "hint": "A DLL was found but doesn't export a function the program imports, usually because Nano Server's DLL is older or smaller than Server Core's. See DEVELOPER.md."
+  },
+  {
+    "code": "0xC0000142",
+    "name": "STATUS_DLL_INIT_FAILED",
+    "hint": "A DLL was found but failed to initialise. Look for a dependency that needs a service, the registry or a desktop that Nano Server doesn't have, or a mismatched Windows version."
+  },
+  {
+    "code": "0xC0000409",
+    "name": "STATUS_STACK_BUFFER_OVERRUN",
+    "hint": "The program aborted itself (fail-fast, often a stack buffer overrun check or a runtime abort). Run it by hand in the base image for its own message."
+  },
+  {
+    "code": "0xC0000005",
+    "name": "STATUS_ACCESS_VIOLATION",
+    "hint": "The program crashed (access violation). Often a binary built for a different Windows version, or a missing runtime dependency."
+  }
+]

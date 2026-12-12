@@ -124,6 +124,25 @@ Two plans look at filling Nano Server's gaps with open-source builds of the miss
 | Install the pinned RunnerFleet module, checked against its SHA-256 (ADR 0023; the module lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet)) | `./ci/runner-fleet/Install-RunnerFleet.ps1` | `cicd-engineer` |
 | The mechanical part of a governance audit | `uv run pytest -q --tb=line` | `governance-scan`, `governance` |
 
+### Reading a failed build
+
+When `docker build` or a smoke test fails in `build-windows-image.yml`, the step prints one annotation, so the failure shows on the run's summary page and the PR checks without opening the log:
+
+```text
+docker build failed (ltsc2022): Step 8/18 : RUN $zip = 'C:\pandoc.zip'; curl.exe ... failed with exit code 255 (0xFF). The shell (pwsh or cmd) died without printing an error. ...
+```
+
+- **The step** is the Dockerfile instruction that failed, from Docker's `Step N/M :` line, cut to a readable length.
+- **The exit code** is the one in Docker's `returned a non-zero code: N` line, in decimal and hex. `docker build` itself only ever exits 1. A negative decimal such as -1073741515 is the same NTSTATUS as `0xC0000135`.
+- **The hint** comes from `scripts/exit-code-hints.json`: 255 (the shell died silently, for example `Expand-Archive` on the ltsc2019 and ltsc2022 `-pwsh` bases; extract with tar), `0xC0000135` (DLL not found, or a 32-bit exe on Nano), `0xC0000139` (entry point not found), `0xC0000142` (DLL init failed), `0xC0000409` and `0xC0000005`. Add a row there when you learn a new cause; the workflow and `ci_triage.py` both read it.
+- **The step summary** repeats it with the last 20 lines of output, without the "Pulling fs layer" and "Already exists" noise.
+
+A failed smoke test is annotated with the message its script threw, and the exit code if it ended in a failing native command.
+
+`scripts/Write-BuildFailure.ps1` does the work; `build-windows-image.yml` tees the build output to a file and calls it. To see what it would print for a log you have, run `./scripts/Write-BuildFailure.ps1 -Kind build -LogPath build.log -ExitCode 1 -SummaryPath out.md`.
+
+To triage a run from your terminal, use `uv run python scripts/ci_triage.py --run <id>`. It shows the same step and decoded code. When the latest attempt of a run is still running, or passed after a re-run, it says so and triages the most recent earlier attempt that failed ("attempt 3 in progress with no failed jobs; attempt 2 failed: ...").
+
 ### Scaffolding a new image
 
 `scripts/New-NanoServerImage.ps1` writes a first-draft `Dockerfile`, `build.cmd` and `README.md` under `nano-server/nano-server-<name>`, plus `.github/workflows/<name>-container.yml`:

@@ -68,6 +68,12 @@ jobs:
       IMAGE: ${{ inputs.image }}:ci-${{ inputs.variant && format('{0}-', inputs.variant) || '' }}${{ matrix.windows-version }}-${{ github.sha }}
       BASE_IMAGE: ${{ fromJSON(inputs.base-image-overrides)[matrix.windows-version] }}
       EXTRA_BUILD_ARGS: ${{ inputs.build-args }}
+      # The caller's inputs and the matrix leg reach scripts through the environment, never expanded into run: text
+      IMAGE_CONTEXT: ${{ inputs.context }}
+      IMAGE_NAME: ${{ inputs.image }}
+      TAG_PREFIX: ${{ inputs.tag-prefix }}
+      ALSO_PLAIN_TAGS: ${{ inputs.also-plain-tags }}
+      MATRIX_WINDOWS_VERSION: ${{ matrix.windows-version }}
       # Host tuning (ADR 0020): the repository variable WINDOWS_BUILD_ISOLATION is a JSON map from Windows version to
       # the isolation to build with, for example {"2022": "process", "2025": "process"}. Versions it doesn't name, and
       # every version while it is unset, build with the docker daemon's default.
@@ -76,7 +82,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Jobs that are cancelled or killed never reach their Cleanup step, so their images stay on the shared daemon.
       # This removes this repo's CI images and the smoke tests' derived images that are older than 12 hours. The age
@@ -89,12 +97,12 @@ jobs:
       # Every published image has its Docker Hub description and overview (dockerfile-docs skill). This builds both
       # without credentials on every run, so missing or oversized documentation fails before anything is published.
       - name: Check Docker Hub documentation
-        run: ./scripts/Publish-DockerHubDocs.ps1 -Context '${{ inputs.context }}' -Repository 'zippy1981/${{ inputs.image }}' -WhatIf
+        run: ./scripts/Publish-DockerHubDocs.ps1 -Context $env:IMAGE_CONTEXT -Repository "zippy1981/$env:IMAGE_NAME" -WhatIf
 
       - name: Build (ltsc${{ matrix.windows-version }})
         working-directory: ${{ inputs.context }}
         run: |
-          $buildArgs = @('--build-arg', 'WINDOWS_VERSION=${{ matrix.windows-version }}')
+          $buildArgs = @('--build-arg', "WINDOWS_VERSION=$env:MATRIX_WINDOWS_VERSION")
           if ($env:BASE_IMAGE) { $buildArgs += @('--build-arg', "BASE_IMAGE=$env:BASE_IMAGE") }
           foreach ($arg in ($env:EXTRA_BUILD_ARGS | ConvertFrom-Json -AsHashtable).GetEnumerator()) {
             if ($arg.Key -in 'WINDOWS_VERSION', 'BASE_IMAGE') { throw "build-args can't set $($arg.Key); the matrix and base-image-overrides own it" }
@@ -107,7 +115,7 @@ jobs:
           # version without Hyper-V. So the isolation is a setting of the host, not of the image (ADR 0020).
           $hostArgs = @()
           if ($env:BUILD_ISOLATION) {
-            if ($env:BUILD_ISOLATION -notin 'process', 'hyperv') { throw "WINDOWS_BUILD_ISOLATION must map ${{ matrix.windows-version }} to process or hyperv, not '$env:BUILD_ISOLATION'" }
+            if ($env:BUILD_ISOLATION -notin 'process', 'hyperv') { throw "WINDOWS_BUILD_ISOLATION must map $env:MATRIX_WINDOWS_VERSION to process or hyperv, not '$env:BUILD_ISOLATION'" }
             $hostArgs += "--isolation=$env:BUILD_ISOLATION"
             "Building with $env:BUILD_ISOLATION isolation (WINDOWS_BUILD_ISOLATION)" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
           }
@@ -118,7 +126,7 @@ jobs:
           docker build --memory 4g @hostArgs @buildArgs -t $env:IMAGE . 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           if ($code) {
-            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind build -LogPath $log -ExitCode $code -Label 'ltsc${{ matrix.windows-version }}'
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind build -LogPath $log -ExitCode $code -Label "ltsc$env:MATRIX_WINDOWS_VERSION"
             throw "docker build failed: $code"
           }
 
@@ -128,16 +136,16 @@ jobs:
           # Tee'd to a file so a failure can be annotated with the message the smoke test threw
           $log = Join-Path $env:RUNNER_TEMP 'smoke-test.log'
           try {
-            & "./${{ inputs.context }}/smoke-test.ps1" -Image $env:IMAGE *>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+            & "./$env:IMAGE_CONTEXT/smoke-test.ps1" -Image $env:IMAGE *>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
           }
           catch {
             $_.Exception.Message | Add-Content -Path $log
-            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -Message $_.Exception.Message -Label 'ltsc${{ matrix.windows-version }}'
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -Message $_.Exception.Message -Label "ltsc$env:MATRIX_WINDOWS_VERSION"
             throw
           }
           # A smoke test that ends with a failing native command or `exit N` instead of throwing
           if ($LASTEXITCODE) {
-            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -ExitCode $LASTEXITCODE -Label 'ltsc${{ matrix.windows-version }}'
+            & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind smoke -LogPath $log -ExitCode $LASTEXITCODE -Label "ltsc$env:MATRIX_WINDOWS_VERSION"
             exit $LASTEXITCODE
           }
 
@@ -155,17 +163,17 @@ jobs:
           # OCI labels: image-refresh.yml compares base.digest and revision with MCR and git to decide what to rebuild.
           # Added in a one-line build on top of the tested image, so the pushed layers are exactly the tested ones.
           $labels = [ordered]@{
-            'org.opencontainers.image.revision' = '${{ github.sha }}'
-            'org.opencontainers.image.source' = '${{ github.server_url }}/${{ github.repository }}'
+            'org.opencontainers.image.revision' = $env:GITHUB_SHA
+            'org.opencontainers.image.source' = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
             'org.opencontainers.image.created' = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-            'org.opencontainers.image.title' = '${{ inputs.image }}'
+            'org.opencontainers.image.title' = $env:IMAGE_NAME
             # The Dockerfile header's description (dockerfile-docs skill), and where the full documentation lives
-            'org.opencontainers.image.description' = (Get-Content -Path '${{ inputs.context }}/Dockerfile' -TotalCount 1) -replace '^# [\w.-]+: ', ''
-            'org.opencontainers.image.documentation' = '${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/${{ inputs.context }}/README.md'
-            'org.opencontainers.image.url' = 'https://hub.docker.com/r/zippy1981/${{ inputs.image }}'
+            'org.opencontainers.image.description' = (Get-Content -Path "$env:IMAGE_CONTEXT/Dockerfile" -TotalCount 1) -replace '^# [\w.-]+: ', ''
+            'org.opencontainers.image.documentation' = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/$env:IMAGE_CONTEXT/README.md"
+            'org.opencontainers.image.url' = "https://hub.docker.com/r/zippy1981/$env:IMAGE_NAME"
           }
           # Variant images say which variant they are, for example 1.26.10 or 1.27.3-cgo
-          if ('${{ inputs.tag-prefix }}') { $labels['org.opencontainers.image.version'] = '${{ inputs.tag-prefix }}' }
+          if ($env:TAG_PREFIX) { $labels['org.opencontainers.image.version'] = $env:TAG_PREFIX }
           if ($env:BASE_IMAGE) {
             $name, $digest = $env:BASE_IMAGE -split '@', 2
             $labels['org.opencontainers.image.base.name'] = $name
@@ -176,20 +184,20 @@ jobs:
           "FROM $env:IMAGE" | docker build --memory 4g @labelArgs -t $labelled -
           if ($LASTEXITCODE) { throw "labelling failed: $LASTEXITCODE" }
 
-          $version = '${{ matrix.windows-version }}'
+          $version = $env:MATRIX_WINDOWS_VERSION
           $osBuild = docker image inspect $labelled --format '{{.OsVersion}}'
-          $repository = 'zippy1981/${{ inputs.image }}'
+          $repository = "zippy1981/$env:IMAGE_NAME"
           # ADR 0005: moving :<ver>, :<ver>-<os-build> and :<ver>-YYYY-MM, plus an immutable :<ver>-<os-build>-<sha7>.
           # A variant prefixes each of them (:1.26.10-2025 ...); the default variant also gets the plain tags.
           $plain = @(
             $version
             "$version-$osBuild"
             "$version-$((Get-Date).ToUniversalTime().ToString('yyyy-MM'))"
-            "$version-$osBuild-$('${{ github.sha }}'.Substring(0, 7))"
+            "$version-$osBuild-$($env:GITHUB_SHA.Substring(0, 7))"
           )
-          $prefix = '${{ inputs.tag-prefix }}'
+          $prefix = $env:TAG_PREFIX
           $tags = if ($prefix) { $plain | ForEach-Object { "$prefix-$_" } } else { $plain }
-          if ($prefix -and '${{ inputs.also-plain-tags }}' -eq 'true') { $tags = @($tags) + $plain }
+          if ($prefix -and $env:ALSO_PLAIN_TAGS -eq 'true') { $tags = @($tags) + $plain }
           # Runner containers persist between jobs, so the login lives in a throwaway config directory
           $env:DOCKER_CONFIG = Join-Path $env:RUNNER_TEMP "docker-config-$([guid]::NewGuid().ToString('n'))"
           New-Item -ItemType Directory -Path $env:DOCKER_CONFIG | Out-Null
@@ -220,7 +228,7 @@ jobs:
             }
             if ($failed) { throw "push failed for $($failed.Count) of $($tags.Count) tags: $($failed -join ', ')" }
             # The repository's short description and overview, from the Dockerfile header and README.md at this commit
-            ./scripts/Publish-DockerHubDocs.ps1 -Context '${{ inputs.context }}' -Repository $repository -Revision '${{ github.sha }}' |
+            ./scripts/Publish-DockerHubDocs.ps1 -Context $env:IMAGE_CONTEXT -Repository $repository -Revision $env:GITHUB_SHA |
               Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
           }
           finally {

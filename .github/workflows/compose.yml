@@ -36,7 +36,9 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Jobs that are cancelled or killed never reach their cleanup, which left artifact cache images from earlier runs
       # on the shared daemon. This removes this repo's CI images older than 12 hours (never zippy1981/*, mcr.microsoft.com/*,

@@ -9,3 +9,6 @@ __pycache__/
 coverage.xml
 coverage.json
 junit.xml
+
+# markdownlint-cli, installed with npm ci from tools/markdownlint/package-lock.json
+node_modules/

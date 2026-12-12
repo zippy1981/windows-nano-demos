@@ -57,12 +57,13 @@ SMOKE_TEST = "smoke-test.ps1"
 FLEET_DIR = REPO_ROOT / "ci" / "runner-fleet"
 COMPOSE_TEST = "test-compose.ps1"
 DIRECT_DOCKER_WORKFLOWS = {"compose.yml"}
+# ADR 0025: security scanners run as Linux containers on GitHub-hosted runners, never on the self-hosted ones. They use
+# `docker run` for their pinned scanner images but build no Windows image.
+HOSTED_SCANNER_WORKFLOWS = {"scan-source.yml"}
 # ADR 0012: each image lives in the directory for the base of its final stage, as <dir>/<dir>-<name>, and is
 # published as the matching Docker Hub name, windows-<prefix>-<name>
 IMAGE_PARENTS = {"nano-server": "nanoserver", "server-core": "servercore"}
 HUB_PREFIXES = {"nano-server": "windows-nano-", "server-core": "windows-servercore-"}
-# ADR 0011: actions owned by these accounts may use version tags; everything else is pinned to a commit
-TRUSTED_ACTION_OWNERS = {"actions"}
 
 # Issue #71: never pipe a download into tar. libarchive on Windows silently drops the first ~64 KB of a zip it reads
 # from a pipe and exits 0 (zippy1981/windows-nano-baseimages#8); Windows' own tar skipped files the same way. Download

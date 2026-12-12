@@ -33,6 +33,7 @@ The module's own tests, and the Compose files' safety rules, run in its reposito
 2. Download `RunnerFleet-<version>.zip` and `SHA256SUMS`, and compare the zip's SHA-256 with the line in `SHA256SUMS`.
 3. Change `$Version` and `$Sha256` in `Install-RunnerFleet.ps1` together, and `fleet.psd1` when the release changes the schema (`SchemaVersion`).
 4. The `Compose files` workflow tests the new release on the fleet's host before the pull request can merge.
+5. After it merges, restart the fleet on the host as in [Restarting the fleet](#restarting-the-fleet).
 
 | File | What it does |
 | --- | --- |
@@ -127,13 +128,22 @@ A runner on a personal account serves exactly one repository, so the fleet's fiv
 
 Run these on the host, in an elevated PowerShell 7 that has `gh` logged in. Never run them from a workflow: a job would stop its own runner.
 
-**Moving from the in-repo copy of the module to the pinned release (ADR 0023)** is a smaller cut-over, between jobs. The compose files are unchanged, so `compose up` leaves the running containers as they are:
+### Restarting the fleet
+
+Moving the pin, changing `fleet.psd1` (a new `Runner.Image`, for example), and moving from the in-repo copy of the module to the pinned release (ADR 0023) all end with `Start-RunnerFleet.ps1`. **It recreates every runner, every time.** The registration token is part of each runner's configuration, and every start mints a new one ([kothar-hq/windows-runner-fleet#15](https://github.com/kothar-hq/windows-runner-fleet/issues/15)). It also doesn't wait for running jobs, so drain the fleet first:
 
 ```pwsh
+docker pull docker.io/zippy1981/windows-nano-gh-runner:2022   # Start-RunnerFleet never pulls
 ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose
-./ci/runner-fleet/Start-RunnerFleet.ps1 -WhatIf   # the same five runners, project and network as today; nothing recreated
+./ci/runner-fleet/Stop-ActionRunners.ps1 -IncludeFleet -WhatIf   # lists the five fleet runners
+./ci/runner-fleet/Stop-ActionRunners.ps1 -IncludeFleet           # waits for their jobs, then stops them
+./ci/runner-fleet/Start-RunnerFleet.ps1 -WhatIf                  # the same five runners, project and network
 ./ci/runner-fleet/Start-RunnerFleet.ps1
 ```
+
+Without `-IncludeFleet`, `Stop-ActionRunners.ps1` only drains hand-started runners, and reports "No runner containers are running" for a fleet that is running. On 2026-12-11 that let the cut-over to v0.3.0 stop a running job.
+
+After a restart, the old runners' sessions block the new ones for a minute or two (`A session for this runner already exists ... Retrying until reconnected`). Wait until all five show online in GitHub (`gh api repos/zippy1981/windows-nano-demos/actions/runners`). If a job was cut off anyway, its run stays "in progress" until `gh api -X POST repos/<repo>/actions/runs/<id>/force-cancel` ends it; then re-run it.
 
 The steps below are for the original cut-over from hand-started runners.
 

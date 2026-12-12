@@ -4,7 +4,10 @@
 name: OS badges
 
 on:
-  workflow_run:
+  # workflow_run is the only way to learn each image workflow's result on main. The job
+  # below only runs for this repo's own non-PR runs, checks out main (never the triggering run's code), and reads job
+  # results through the API.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     # Every image workflow (the callers of build-windows-image.yml). tests/test_workflows.py keeps this list complete.
     workflows:
       - Antiword container
@@ -24,9 +27,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: write
+permissions: {}
 
 # Each run recomputes every image, so when a burst of image runs finishes, the runs GitHub drops while one is
 # pending lose nothing
@@ -40,6 +41,9 @@ env:
 
 jobs:
   badges:
+    permissions:
+      actions: read
+      contents: write
     # Only runs of this repo's main, never a fork's branch that happens to be called main. It reads job results
     # through the API and never checks out the triggering run's code.
     if: >-
@@ -50,8 +54,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-        with:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The Push step commits to the badges branch with this token, so it stays in .git/config for the job (a GitHub-hosted
+        # runner, gone when the job ends)
+        with: # zizmor: ignore[artipacked]
           ref: main
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3

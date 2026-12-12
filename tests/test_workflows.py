@@ -10,13 +10,13 @@ from repo_conventions import (
     DEFAULT_WINDOWS_VERSION,
     DIRECT_DOCKER_WORKFLOWS,
     FORK_GUARD,
+    HOSTED_SCANNER_WORKFLOWS,
     PUBLISH_ENVIRONMENT,
     REFRESH_WORKFLOW,
     REUSABLE_WORKFLOW,
     REUSABLE_WORKFLOW_REF,
     RUNNER_LABELS,
     SMOKE_TEST,
-    TRUSTED_ACTION_OWNERS,
     WINDOWS_VERSION_EXCEPTIONS,
     WINDOWS_VERSIONS,
     all_jobs,
@@ -84,9 +84,18 @@ def test_workflow_has_name_triggers_and_jobs(path) -> None:
 
 @pytest.mark.parametrize(("wf", "job_id", "job"), RUN_JOBS, ids=RUN_JOB_IDS)
 def test_docker_jobs_use_the_self_hosted_runner(wf: str, job_id: str, job: dict) -> None:
-    if runs_docker(job):
+    if runs_docker(job) and wf not in HOSTED_SCANNER_WORKFLOWS:
         assert runs_on(job) == RUNNER_LABELS, (
             f"{wf}:{job_id} runs docker, so it must use runs-on: {RUNNER_LABELS}, not {runs_on(job)}"
+        )
+
+
+@pytest.mark.parametrize(("wf", "job_id", "job"), RUN_JOBS, ids=RUN_JOB_IDS)
+def test_scanner_workflows_never_use_self_hosted_runners(wf: str, job_id: str, job: dict) -> None:
+    """ADR 0025: the scanners download and parse untrusted data, so they stay off the host that has the Docker daemon."""
+    if wf in HOSTED_SCANNER_WORKFLOWS:
+        assert "self-hosted" not in runs_on(job), (
+            f"{wf}:{job_id} is a security scan, so it must run on a GitHub-hosted runner"
         )
 
 
@@ -145,14 +154,36 @@ def test_self_hosted_jobs_sweep_stale_ci_images_first(wf: str, job_id: str, job:
 
 
 @pytest.mark.parametrize(("wf", "job_id", "uses"), ACTION_STEPS, ids=ACTION_STEP_IDS)
-def test_third_party_actions_are_pinned_to_a_commit(wf: str, job_id: str, uses: str) -> None:
-    if uses.split("/", 1)[0] in TRUSTED_ACTION_OWNERS:
-        return
-    assert re.search(r"@[0-9a-f]{40}$", uses), f"{wf}:{job_id} uses {uses}; pin third-party actions to a commit SHA"
+def test_actions_are_pinned_to_a_commit(wf: str, job_id: str, uses: str) -> None:
+    """ADR 0025: every action, GitHub's own included, is pinned to a full commit SHA, so a moved tag can't run new code."""
+    assert re.search(r"@[0-9a-f]{40}$", uses), (
+        f"{wf}:{job_id} uses {uses}; pin every action to a 40-character commit SHA"
+    )
+
+
+# Every non-local `uses:` line, steps and reusable-workflow calls alike, read from the text so the comment is visible
+USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
+USES_LINES = [
+    (path.name, number, match)
+    for path in workflow_paths()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+    if (match := USES_LINE.match(line)) and not match["ref"].startswith("./")
+]
+USES_LINE_IDS = [f"{wf}:{number}" for wf, number, _ in USES_LINES]
+
+
+@pytest.mark.parametrize(("wf", "number", "match"), USES_LINES, ids=USES_LINE_IDS)
+def test_pinned_actions_name_their_version_in_a_comment(wf: str, number: int, match: re.Match[str]) -> None:
+    assert re.search(r"@[0-9a-f]{40}$", match["ref"]), (
+        f"{wf}:{number} uses {match['ref']}; pin it to a 40-character commit SHA"
+    )
+    assert re.match(r"\s+#\s*v\d+(\.\d+)*", match["rest"]), (
+        f"{wf}:{number}: add the version after the SHA as a comment, for example `# v1.2.3`, so Dependabot and readers see it"
+    )
 
 
 def test_image_builds_only_run_through_the_reusable_workflow() -> None:
-    allowed = {REUSABLE_WORKFLOW, *DIRECT_DOCKER_WORKFLOWS}
+    allowed = {REUSABLE_WORKFLOW, *DIRECT_DOCKER_WORKFLOWS, *HOSTED_SCANNER_WORKFLOWS}
     direct = [f"{wf}:{job_id}" for wf, job_id, job in RUN_JOBS if wf not in allowed and runs_docker(job)]
     assert not direct, f"these jobs run docker directly instead of calling {REUSABLE_WORKFLOW_REF}: {direct}"
 
@@ -241,7 +272,7 @@ class TestReusableWorkflow:
         image_builds = [
             s["run"] for s in reusable_job["steps"] if s.get("working-directory") == "${{ inputs.context }}"
         ]
-        assert image_builds and all("WINDOWS_VERSION=${{ matrix.windows-version }}" in b for b in image_builds)
+        assert image_builds and all("WINDOWS_VERSION=$env:MATRIX_WINDOWS_VERSION" in b for b in image_builds)
 
     def test_build_isolation_comes_only_from_the_repository_variable(self, reusable_job: dict) -> None:
         # ADR 0020: which Windows versions a host can build without Hyper-V is a fact about the host, so the
@@ -394,7 +425,11 @@ class TestVariantPublishing:
     def test_publish_step_prefixes_tags_for_variants(self) -> None:
         (job,) = jobs(workflows()[REUSABLE_WORKFLOW]).values()
         publish = next(s["run"] for s in job["steps"] if "docker push" in s.get("run", ""))
-        assert "inputs.tag-prefix" in publish and "inputs.also-plain-tags" in publish
+        # ADR 0025: inputs reach the script through the job's environment, never expanded into it
+        assert "$env:TAG_PREFIX" in publish and "$env:ALSO_PLAIN_TAGS" in publish
+        env = job["env"]
+        assert normalize_expression(env["TAG_PREFIX"]) == "inputs.tag-prefix"
+        assert normalize_expression(env["ALSO_PLAIN_TAGS"]) == "inputs.also-plain-tags"
 
     @pytest.mark.parametrize("name", ["build-args", "variant", "tag-prefix", "also-plain-tags"])
     def test_refresh_passes_every_variant_input_through(self, name: str) -> None:

@@ -1,0 +1,7 @@
+# zizmor configuration (.github/workflows/scan-source.yml, docs/adr/0025). Disable a rule only with a reason.
+rules:
+  # It suggests `uses: $/.github/workflows/...` for the callers of the shared workflow. actionlint 1.7.x, which lints
+  # every workflow here (scripts/actionlint.py), rejects that syntax, and tests/ finds the callers by their `./` path.
+  # Revisit when actionlint supports it.
+  self-repository:
+    disable: true

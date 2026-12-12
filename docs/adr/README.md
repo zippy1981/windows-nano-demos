@@ -26,3 +26,4 @@ These records explain why this repo is built the way it is. Each one covers a si
 | 0021 | [Runners check free disk space before every job](0021-runners-check-free-disk-space-before-every-job.md) | Proposed | 2026-12-10 |
 | 0022 | [The runner fleet module is configured per owner](0022-the-runner-fleet-module-is-configured-per-owner.md) | Proposed | 2026-12-10 |
 | 0023 | [The runner fleet module lives in kothar-hq/windows-runner-fleet and is consumed as a pinned release](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md) | Proposed | 2026-12-11 |
+| 0025 | [Scan the source, the binaries and the images](0025-scan-source-binaries-and-images.md) | Proposed | 2026-12-11 |

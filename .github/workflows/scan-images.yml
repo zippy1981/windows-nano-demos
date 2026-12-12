@@ -1,0 +1,186 @@
+# Scans the published zippy1981/windows-* images for known vulnerabilities (docs/adr/0025), on GitHub-hosted Linux
+# runners, so the shared Windows host and its runners aren't involved. It reads the images from Docker Hub and needs no
+# secrets. The images and tags come from the caller workflows (scripts/scan_images.py, which reuses scripts/refresh_matrix.py's
+# discovery): every image variant and Windows version, under the moving tag image-refresh.yml publishes (`<ver>` or
+# `<tag-prefix>-<ver>`, ADR 0005). A new image is scanned with no edit here. For each tag:
+#
+#   1. Reads the image's labels and the base it was built on (org.opencontainers.image.base.*: zippy1981/nanoserver-base
+#      or Microsoft's Server Core), checks that the image starts with the base's layers, and warns if the base has moved
+#      since the image was built (image-refresh.yml rebuilds on a new base).
+#   2. Catalogues the image straight from Docker Hub with Syft (Go modules, .NET packages, PE version resources, ...).
+#   3. Splits the SBOM by layer. Anything in a layer after the base's is what this image adds. The rest is the base's: Windows
+#      and the tools of nanoserver-base, which the windows-nano-baseimages repo scans.
+#   4. Scans what the image adds with Grype. A vulnerability with a fix, high or critical, fails the check and goes to code
+#      scanning, anchored at the Dockerfile's final FROM. The base's SBOM is kept as an artifact and not scanned here:
+#      Microsoft backports fixes without changing version strings, so as alerts they would be noise.
+#
+# Runs weekly, after image-refresh.yml publishes (it calls this workflow for the images it published), by hand, and on pull
+# requests that change the scan. A pull request's run is INFORMATIONAL: it scans the tags already published on Docker Hub,
+# not what the pull request builds, so its findings aren't the pull request's to fix, and it only covers ltsc2025 to save
+# runner time. Only the scheduled run, the run after a publish and a manual run fail on a finding.
+name: Scan images
+
+on:
+  schedule:
+    - cron: '23 9 * * 4'
+  workflow_dispatch:
+    inputs:
+      images:
+        description: Comma-separated image names to scan, for example windows-nano-php,windows-nano-go (default all)
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      images:
+        description: JSON list of image names to scan, for example ["windows-nano-php"] (default all)
+        type: string
+        default: ''
+  pull_request:
+    # Informational (see above), so it only runs when the scan itself changes
+    paths:
+      - scripts/scan_images.py
+      - scripts/scan-sbom.sh
+      - .grype.yaml
+      - .github/workflows/scan-images.yml
+
+permissions: {}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+  UV_PYTHON: '3.14'
+  UV_PYTHON_PREFERENCE: only-managed
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: The images and tags to scan
+        id: matrix
+        env:
+          IMAGES: ${{ inputs.images }}
+          # A pull request's run is informational, so it covers one Windows version
+          VERSIONS: ${{ github.event_name == 'pull_request' && '2025' || '' }}
+        run: echo "matrix=$(uv run python scripts/scan_images.py matrix --versions "${VERSIONS}" --images "${IMAGES}")" >>"${GITHUB_OUTPUT}"
+
+  scan:
+    name: Scan ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.matrix != '{"include":[]}'
+    strategy:
+      fail-fast: false
+      # Server Core images are several GB, so don't pull dozens at once
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      IMAGE: ${{ matrix.image }}
+      TAG: ${{ matrix.tag }}
+      # Informational on pull requests (see the header); anything else fails on a vulnerability with a fix, high or worse
+      FAIL_ON: ${{ github.event_name == 'pull_request' && 'none' || 'high' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Install
+        run: uv sync --locked
+
+      # Pins the scan to one digest, so every later step looks at the same image even if the tag moves meanwhile
+      - name: Inspect the image and its base
+        id: image
+        run: |
+          if [ "${FAIL_ON}" = none ]; then
+            echo "> **Informational on pull requests.** This scans the tags already published on Docker Hub, not what this pull request builds, so its findings don't fail the check. The weekly run and the run after each publish do." >>"${GITHUB_STEP_SUMMARY}"
+          fi
+          uv run python scripts/scan_images.py layers --image "${IMAGE}" --tag "${TAG}" --out "${RUNNER_TEMP}" --github-output
+
+      - name: Catalogue the image with Syft
+        if: steps.image.outputs.published == 'true'
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          # Syft runs as the runner user and unpacks the image's layers into /tmp, which its image doesn't let that
+          # user write, so a host folder on the runner's disk stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" "registry:${REF}" --platform windows/amd64 \
+            --output "cyclonedx-json=/out/image.cdx.json"
+          rm -rf "${RUNNER_TEMP}/syft-tmp"
+
+      # A component is this image's if Syft found it in any of the layers after the base's. Entries with no location are
+      # plain file listings, not packages, and are dropped. An image without base labels can't be split: all of it is
+      # scanned as this image's, and only reported (the scan step doesn't gate on it).
+      - name: Split the SBOM by layer
+        if: steps.image.outputs.published == 'true'
+        env:
+          SPLIT: ${{ steps.image.outputs.split }}
+        run: |
+          if [ "${SPLIT}" != true ]; then
+            cp sbom/image.cdx.json sbom/added.cdx.json
+            exit 0
+          fi
+          split() {
+            jq --slurpfile ours "${RUNNER_TEMP}/our-layers.json" --argjson want "$1" '
+              def layers: .properties[]? | select(.name | test("^syft:location:[0-9]+:layerID$")) | .value;
+              .components |= map(select(any(layers; true) and (any(layers; . as $l | $ours[0] | any(. == $l)) == $want)))
+              | [.components[]."bom-ref"] as $refs
+              | if has("dependencies") then .dependencies |= map(select(.ref as $r | $refs | index($r))) else . end
+            ' sbom/image.cdx.json >"$2"
+          }
+          split true sbom/added.cdx.json
+          split false sbom/base.cdx.json
+          echo "- SBOM: $(jq '.components | length' sbom/added.cdx.json) components added by this image, $(jq '.components | length' sbom/base.cdx.json) in its base" >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Scan what this image adds
+        if: steps.image.outputs.published == 'true'
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          LINE: ${{ matrix.line }}
+          SPLIT: ${{ steps.image.outputs.split }}
+        run: |
+          # Only what the image adds can gate: without base labels the whole image was scanned, so it only reports
+          fail=()
+          if [ "${FAIL_ON}" != none ] && [ "${SPLIT}" = true ]; then fail=(--fail-on "${FAIL_ON}"); fi
+          bash scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "images/${IMAGE}/${TAG}" --config .grype.yaml \
+            --title "${IMAGE}:${TAG}: what this image adds" "${fail[@]}" sbom/added.cdx.json "results/${IMAGE}-${TAG}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ matrix.image }}-${{ matrix.tag }}
+          path: sbom/*.cdx.json
+          retention-days: 30
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results

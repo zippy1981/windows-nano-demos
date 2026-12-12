@@ -59,7 +59,7 @@ COMPOSE_TEST = "test-compose.ps1"
 DIRECT_DOCKER_WORKFLOWS = {"compose.yml"}
 # ADR 0025: security scanners run as Linux containers on GitHub-hosted runners, never on the self-hosted ones. They use
 # `docker run` for their pinned scanner images but build no Windows image.
-HOSTED_SCANNER_WORKFLOWS = {"scan-source.yml", "scan-binaries.yml"}
+HOSTED_SCANNER_WORKFLOWS = {"scan-source.yml", "scan-binaries.yml", "scan-images.yml"}
 # ADR 0012: each image lives in the directory for the base of its final stage, as <dir>/<dir>-<name>, and is
 # published as the matching Docker Hub name, windows-<prefix>-<name>
 IMAGE_PARENTS = {"nano-server": "nanoserver", "server-core": "servercore"}

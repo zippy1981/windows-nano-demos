@@ -28,5 +28,9 @@ In short:
 - The binaries: the tools the Dockerfiles download at pinned versions (Go, PHP, Node.js, Pandoc and micro so far)
   are downloaded, checked for ASLR and DEP, catalogued with Syft and scanned with Grype on every pull request,
   on `main` and weekly. Pull requests only report; on `main` a fixable high-severity vulnerability fails.
+- The images: every published tag (each image, variant and Windows version) is catalogued with Syft from
+  Docker Hub, split at its base image, and the part the image adds is scanned with Grype, weekly and after
+  each publish. A fixable high-severity vulnerability there fails the scan. The scan warns when an image's
+  base is behind the current one.
 
 Results are in the repo's code scanning alerts.

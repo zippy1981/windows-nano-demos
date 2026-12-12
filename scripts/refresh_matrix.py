@@ -89,7 +89,13 @@ def hub_not_published(status: int, body: bytes) -> bool:
 
 
 def http_fetch(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
-    request = urllib.request.Request(url, headers=headers)
+    # Docker Hub redirects blob downloads to a CDN that takes its own signed URL and answers 400 "Only one auth mechanism
+    # allowed" when an Authorization header comes along too. An unredirected header isn't sent to the redirect target,
+    # which is also right for a bearer token: it belongs to the registry.
+    request = urllib.request.Request(url, headers={k: v for k, v in headers.items() if k.lower() != "authorization"})
+    for name, value in headers.items():
+        if name.lower() == "authorization":
+            request.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read()

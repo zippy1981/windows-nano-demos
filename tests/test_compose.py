@@ -42,7 +42,7 @@ TODAY = [
     ("GitHub", "Repository", "windows-nano-demos"),
     (None, "Prefix", "windows-nano-"),
     (None, "Project", "windows-nano-ci"),
-    ("Runner", "Image", "windows-nano-gh-runner:2022"),
+    ("Runner", "Image", "docker.io/zippy1981/windows-nano-gh-runner:2022"),
     ("Runner", "Count", "5"),
     ("Runner", "NameFormat", "{ComputerName}-nano{N}"),
     ("Runner", "OmitNumberOne", "$true"),

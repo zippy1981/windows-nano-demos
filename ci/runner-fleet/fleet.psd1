@@ -15,7 +15,9 @@
     Prefix      = 'windows-nano-'
     Project     = 'windows-nano-ci'
     Runner      = @{
-        Image         = 'windows-nano-gh-runner:2022'
+        # The image the image refresh publishes from main: PowerShell's LTS line (-pwshlts), the job-started disk hook
+        # and its low-disk warning, and RUNNER_COUNT. docker pull it before Start-RunnerFleet, which never pulls.
+        Image         = 'docker.io/zippy1981/windows-nano-gh-runner:2022'
         Count         = 5
         NameFormat    = '{ComputerName}-nano{N}'
         OmitNumberOne = $true

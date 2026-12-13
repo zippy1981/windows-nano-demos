@@ -1,0 +1,96 @@
+"""Image builds download through the artifact cache (nano-server/nano-server-artifact-cache/README.md).
+
+A Dockerfile opts in by declaring ARG CACHE_IP. On the runner fleet, build-windows-image.yml then builds it on the cache's
+network with CACHE_IP set. The Dockerfile writes a .curlrc under CURL_HOME that trusts the cache's root CA and resolves
+every host the cache serves to the cache, downloads as before, and removes the .curlrc after its last download.
+Without CACHE_IP the same Dockerfile downloads directly.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from repo_conventions import REPO_ROOT, WORKFLOWS_DIR, dockerfile_lines, image_context, image_dirs
+
+CADDYFILE = REPO_ROOT / "nano-server" / "nano-server-artifact-cache" / "Caddyfile"
+BUILD_WORKFLOW = WORKFLOWS_DIR / "build-windows-image.yml"
+
+CACHE_ARG = re.compile(r"^ARG\s+CACHE_IP\b")
+RESOLVE_LOOP = re.compile(r"for %h in \(([^)]*)\) do @echo resolve")
+CLEANUP = re.compile(r'^RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"$')
+# A RUN that calls curl with options, which is how every Dockerfile here downloads. Not CURL_HOME or curl-cache.
+DOWNLOAD = re.compile(r"^RUN\b.*\bcurl(?:\.exe)?\s+-", re.IGNORECASE)
+
+
+def cache_hosts() -> set[str]:
+    """The HTTPS sites the cache serves, from its Caddyfile."""
+    return set(re.findall(r"^([a-z0-9-]+(?:\.[a-z0-9-]+)+) \{$", CADDYFILE.read_text(encoding="utf-8"), re.MULTILINE))
+
+
+def final_stage(lines: list[str]) -> list[str]:
+    """The instructions from the last FROM on."""
+    starts = [i for i, line in enumerate(lines) if line.upper().startswith("FROM ")]
+    return lines[starts[-1] :] if starts else lines
+
+
+CACHE_USERS = [d for d in image_dirs() if any(CACHE_ARG.match(line) for line in dockerfile_lines(d))]
+
+
+def test_some_image_uses_the_cache() -> None:
+    assert CACHE_USERS, "no Dockerfile declares ARG CACHE_IP, so no build uses the artifact cache"
+
+
+def test_the_caddyfile_lists_hosts() -> None:
+    assert {"github.com", "go.dev", "dl.google.com"} <= cache_hosts()
+
+
+@pytest.mark.parametrize("image_dir", CACHE_USERS, ids=image_context)
+class TestDockerfileUsesTheCache:
+    def test_resolves_only_hosts_the_cache_serves(self, image_dir: Path) -> None:
+        loops = [m for line in dockerfile_lines(image_dir) for m in RESOLVE_LOOP.finditer(line)]
+        assert len(loops) == 1, f"{image_context(image_dir)}/Dockerfile: write the .curlrc resolve lines in one RUN"
+        hosts = set(loops[0].group(1).split())
+        unknown = hosts - cache_hosts()
+        assert not unknown, f"{image_context(image_dir)}/Dockerfile resolves hosts the cache doesn't serve: {sorted(unknown)}"
+
+    def test_curl_home_never_reaches_the_image(self, image_dir: Path) -> None:
+        lines = dockerfile_lines(image_dir)
+        assert any(re.match(r"^ARG\s+CURL_HOME=", line) for line in lines), "declare CURL_HOME as a build argument"
+        assert not any(re.match(r"^ENV\b.*\bCURL_HOME\b", line) for line in lines), (
+            f"{image_context(image_dir)}/Dockerfile: CURL_HOME must be an ARG, not ENV, so the image's curl ignores the cache"
+        )
+
+    def test_sets_up_the_cache_before_the_first_download(self, image_dir: Path) -> None:
+        lines = final_stage(dockerfile_lines(image_dir))
+        setup = next(i for i, line in enumerate(lines) if RESOLVE_LOOP.search(line))
+        first_download = next(i for i, line in enumerate(lines) if DOWNLOAD.search(line) and i != setup)
+        assert setup < first_download, f"{image_context(image_dir)}/Dockerfile downloads before it sets up the cache"
+
+    def test_removes_the_cache_settings_after_the_last_download(self, image_dir: Path) -> None:
+        lines = final_stage(dockerfile_lines(image_dir))
+        cleanups = [i for i, line in enumerate(lines) if CLEANUP.match(line)]
+        assert cleanups, f'{image_context(image_dir)}/Dockerfile: end with RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"'
+        last_download = max(i for i, line in enumerate(lines) if DOWNLOAD.search(line))
+        assert last_download < cleanups[-1], (
+            f"{image_context(image_dir)}/Dockerfile downloads after it removes the cache settings"
+        )
+
+
+def test_the_build_passes_the_cache_only_to_dockerfiles_that_declare_it() -> None:
+    text = BUILD_WORKFLOW.read_text(encoding="utf-8")
+    assert "ARG\\s+CACHE_IP" in text, "build-windows-image.yml must check the Dockerfile declares ARG CACHE_IP"
+    assert "--network', $env:ARTIFACT_CACHE_NETWORK" in text
+    assert '"CACHE_IP=$env:ARTIFACT_CACHE_IP"' in text
+
+
+def test_the_build_falls_back_to_direct_downloads() -> None:
+    text = BUILD_WORKFLOW.read_text(encoding="utf-8")
+    assert "/healthz" in text and "downloads directly" in text, (
+        "build-windows-image.yml must check the cache answers, and build without it when it doesn't"
+    )
+
+
+def test_callers_cannot_set_cache_ip() -> None:
+    assert "'WINDOWS_VERSION', 'BASE_IMAGE', 'CACHE_IP'" in BUILD_WORKFLOW.read_text(encoding="utf-8")

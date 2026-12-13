@@ -105,7 +105,7 @@ jobs:
           $buildArgs = @('--build-arg', "WINDOWS_VERSION=$env:MATRIX_WINDOWS_VERSION")
           if ($env:BASE_IMAGE) { $buildArgs += @('--build-arg', "BASE_IMAGE=$env:BASE_IMAGE") }
           foreach ($arg in ($env:EXTRA_BUILD_ARGS | ConvertFrom-Json -AsHashtable).GetEnumerator()) {
-            if ($arg.Key -in 'WINDOWS_VERSION', 'BASE_IMAGE') { throw "build-args can't set $($arg.Key); the matrix and base-image-overrides own it" }
+            if ($arg.Key -in 'WINDOWS_VERSION', 'BASE_IMAGE', 'CACHE_IP') { throw "build-args can't set $($arg.Key); the matrix, base-image-overrides and the runner fleet own it" }
             $buildArgs += @('--build-arg', "$($arg.Key)=$($arg.Value)")
           }
           # No per-run labels here. They would change the image ID on every run and break layer caching for anything built
@@ -118,6 +118,20 @@ jobs:
             if ($env:BUILD_ISOLATION -notin 'process', 'hyperv') { throw "WINDOWS_BUILD_ISOLATION must map $env:MATRIX_WINDOWS_VERSION to process or hyperv, not '$env:BUILD_ISOLATION'" }
             $hostArgs += "--isolation=$env:BUILD_ISOLATION"
             "Building with $env:BUILD_ISOLATION isolation (WINDOWS_BUILD_ISOLATION)" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          }
+          # The artifact cache (nano-server/nano-server-artifact-cache): the runner fleet gives every runner the cache's
+          # address and network. A Dockerfile that declares ARG CACHE_IP builds on that network and downloads through the
+          # cache. When the cache doesn't answer, the build downloads directly instead of failing.
+          if ($env:ARTIFACT_CACHE_IP -and $env:ARTIFACT_CACHE_NETWORK -and (Select-String -Path Dockerfile -Pattern '^\s*ARG\s+CACHE_IP\b' -Quiet)) {
+            try {
+              Invoke-WebRequest -Uri "http://$($env:ARTIFACT_CACHE_IP):8080/healthz" -TimeoutSec 5 | Out-Null
+              $hostArgs += @('--network', $env:ARTIFACT_CACHE_NETWORK)
+              $buildArgs += @('--build-arg', "CACHE_IP=$env:ARTIFACT_CACHE_IP")
+              "Downloading through the artifact cache at $env:ARTIFACT_CACHE_IP" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+            }
+            catch {
+              Write-Host "::warning::The artifact cache at $env:ARTIFACT_CACHE_IP didn't answer ($($_.Exception.Message)), so this build downloads directly"
+            }
           }
           # Hyper-V isolated builds default to 1 GB of memory, which hangs large extractions
           # The output is tee'd to a file as it streams, so a failure can be summarised (Write-BuildFailure.ps1). 2>&1

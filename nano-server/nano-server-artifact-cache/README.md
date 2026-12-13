@@ -80,6 +80,31 @@ COPY --from=download C:/node.zip C:/node.zip
 
 Build it with `docker build --network <cache-network> --build-arg CACHE_IP=<cache-ip> .`. Without `CACHE_IP`, the same Dockerfile downloads directly. Keep the hosts entries, CA and `.curlrc` in a download stage, as above, so they don't reach the final image. Every host a download redirects to must also be listed, such as `go.dev` to `dl.google.com`.
 
+### How CI builds use it
+
+`build-windows-image.yml` passes the cache to every Dockerfile that declares `ARG CACHE_IP`. The runner fleet gives each runner `ARTIFACT_CACHE_IP` and `ARTIFACT_CACHE_NETWORK`. When both are set and `http://<cache>:8080/healthz` answers, the build runs with `--network <cache-network> --build-arg CACHE_IP=<cache-ip>`, and the job summary says "Downloading through the artifact cache". When the cache doesn't answer, the job logs a warning and builds without it, downloading directly.
+
+Images whose downloads run in the final stage as `ContainerUser`, such as [Go](../nano-server-go/Dockerfile), can't edit the hosts file. They use a `.curlrc` with curl's `resolve` option instead, and `CURL_HOME` is a build argument, so the image's own curl never reads it:
+
+```dockerfile
+ARG CACHE_IP
+ARG CURL_HOME="C:\\curl-cache"
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (github.com release-assets.githubusercontent.com go.dev dl.google.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+# ... the image's curl downloads, unchanged ...
+RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
+```
+
+`tests/test_artifact_cache_builds.py` checks every Dockerfile that declares `ARG CACHE_IP`:
+
+- it resolves only hosts the Caddyfile serves;
+- `CURL_HOME` is never an `ENV`;
+- it sets up the cache before its first download, and removes the settings after its last one.
+
+The setup layer keeps the cache's public root certificate and IP address, but no secret. Quote the `CURL_HOME` default: `ARG CURL_HOME=C:\\curl-cache` without quotes loses the backslash and becomes the relative path `C:curl-cache`.
+
 ## Measuring it
 
 ```pwsh
@@ -101,7 +126,7 @@ The script bind-mounts a temp folder into the client and the cache, because `doc
 
 - Minimum and maximum artifact sizes, and unknown-size responses, are not yet enforced. The cache handler cannot reject a response by size before storing it, so this needs a later change.
 - Range (`206`), stale-on-error and concurrent-download behaviour are not yet proven. The smoke test covers MISS, HIT, BYPASS and restart persistence first.
-- Image builds do not use the cache yet. [Using the cache from a Dockerfile](#using-the-cache-from-a-dockerfile) shows a build can use it. Wiring the repo's builds in still needs a cache address that survives restarts, and the build network and `CACHE_IP` passed through `build-windows-image.yml`. That is follow-up work, not part of this image.
+- Only the Go image downloads through the cache so far ([How CI builds use it](#how-ci-builds-use-it)). Each other image opts in by adding the same lines to its Dockerfile, with the hosts it downloads from added to the Caddyfile first if they aren't there.
 - The official NGINX Windows build cannot be used here: it is 32-bit, and Nano Server has no WoW64 (see DEVELOPER.md). Caddy is the 64-bit replacement.
 
 ## Building

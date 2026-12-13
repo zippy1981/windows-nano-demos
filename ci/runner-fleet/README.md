@@ -85,7 +85,7 @@ When it is low, free space by removing your own leftovers with `scripts/Remove-D
 | Subnet | `172.31.250.0/24`, gateway `.1` | `FLEET_SUBNET`, `FLEET_GATEWAY` |
 | Cache | `172.31.250.10`, alias `artifact-cache` | `CACHE_IP` |
 
-The cache's address is fixed, so it survives restarts. On the default `nat` network, a restarted container gets a new IP. Runners get `ARTIFACT_CACHE_IP` and `ARTIFACT_CACHE_NETWORK` in their environment, which jobs inherit. Builds don't use them yet: that's a follow-up, using the Dockerfile pattern in the cache README.
+The cache's address is fixed, so it survives restarts. On the default `nat` network, a restarted container gets a new IP. Runners get `ARTIFACT_CACHE_IP` and `ARTIFACT_CACHE_NETWORK` in their environment, which jobs inherit. `build-windows-image.yml` uses them to build every Dockerfile that declares `ARG CACHE_IP` on the cache's network, so its downloads go through the cache ([how](../../nano-server/nano-server-artifact-cache/README.md#how-ci-builds-use-it)).
 
 The CI test uses `172.31.251.0/24` and a `ci-compose-<run id>` project, so it never touches the fleet. Make sure neither subnet overlaps a VPN or Hyper-V switch on the host.
 

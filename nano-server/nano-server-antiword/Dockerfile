@@ -34,6 +34,20 @@ ARG LLVM_MINGW_SHA256=552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333f
 # The C files that make up the Windows (Cygwin/MinGW) build of antiword, from Makefile.cygming.
 ENV ANTIWORD_SOURCES="main_u.c asc85enc.c blocklist.c chartrans.c datalist.c depot.c dib2eps.c doclist.c fail.c finddata.c findtext.c fmt_text.c fontlist.c fonts.c fonts_u.c hdrftrlist.c imgexam.c imgtrans.c jpeg2eps.c listlist.c misc.c notes.c options.c out2window.c output.c pdf.c pictlist.c png2eps.c postscript.c prop0.c prop2.c prop6.c prop8.c properties.c propmod.c rowlist.c sectlist.c stylelist.c stylesheet.c summary.c tabstop.c text.c unix.c utf8.c word2text.c worddos.c wordlib.c wordmac.c wordole.c wordwin.c xmalloc.c xml.c"
 
+# The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
+# runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
+# Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
+ARG CACHE_IP
+# Where curl finds the .curlrc that sends it to the cache. A build argument, not ENV, so it never reaches the image.
+# Set with --build-arg CURL_HOME=C:\curl-cache.
+ARG CURL_HOME="C:\\curl-cache"
+# With CACHE_IP: trust the cache's root CA, skip the revocation check its CA can't answer, and resolve the hosts this
+# image downloads from to the cache. They must be hosts the cache's Caddyfile serves (tests/test_artifact_cache_builds.py).
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (github.com codeload.github.com release-assets.githubusercontent.com objects.githubusercontent.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+
 # Download the compiler and the source to files (never pipe into tar), check their SHA-256, then extract.
 RUN curl -fLo C:\llvm-mingw.zip https://github.com/mstorsjo/llvm-mingw/releases/download/%LLVM_MINGW_VERSION%/llvm-mingw-%LLVM_MINGW_VERSION%-ucrt-x86_64.zip && \
     curl -fLo C:\antiword.tar.gz http://deb.debian.org/debian/pool/main/a/antiword/antiword_%ANTIWORD_VERSION%.orig.tar.gz && \

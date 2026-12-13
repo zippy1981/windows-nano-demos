@@ -30,6 +30,20 @@ ENV \
 # Any DLLs build.cmd staged from the host. Currently only the .gitignore placeholder.
 COPY system32\\* C:\\windows\\system32\\
 
+# The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
+# runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
+# Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
+ARG CACHE_IP
+# Where curl finds the .curlrc that sends it to the cache. A build argument, not ENV, so it never reaches the image.
+# Set with --build-arg CURL_HOME=C:\curl-cache.
+ARG CURL_HOME="C:\\curl-cache"
+# With CACHE_IP: trust the cache's root CA, skip the revocation check its CA can't answer, and resolve the hosts this
+# image downloads from to the cache. They must be hosts the cache's Caddyfile serves (tests/test_artifact_cache_builds.py).
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (github.com codeload.github.com release-assets.githubusercontent.com objects.githubusercontent.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+
 # MinGit (non-busybox). Do NOT install it to "C:\Program Files\Git": MinGit's etc\gitconfig includes
 # "C:/Program Files/Git/etc/gitconfig", which would then include itself and git fails with
 # "exceeded maximum include depth".
@@ -42,6 +56,10 @@ RUN mkdir "%MINGIT_DIR%" && \
 RUN curl -fL --retry 5 --retry-delay 5 -o micro.zip https://github.com/zyedidia/micro/releases/download/v%MICROEDITOR_VERSION%/micro-%MICROEDITOR_VERSION%-win64.zip && \
     tar -xf micro.zip -C "%ProgramFiles%" && \
     del micro.zip
+
+# The last download is done, so remove the cache settings. CURL_HOME is a build argument, so the image's curl never
+# looks there anyway.
+RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 
 # Add what we installed to the user's path, which Windows appends after the machine path (where the base puts its
 # tools and PowerShell). The user's path is empty at this point, so there's nothing to append to.

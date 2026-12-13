@@ -16,7 +16,7 @@ The Caddyfile has one HTTPS site per allowlisted host. Each site terminates TLS 
 | Unauthenticated `GET` on `release-assets.githubusercontent.com` or `objects.githubusercontent.com` | Yes, keyed without the signed query string |
 | Anything else | No, passed through with `X-Artifact-Cache: BYPASS` |
 
-Every cached response carries a `Cache-Status` header, and the JSON access log on stdout records the status per request. The total cache is capped at 500 GB on disk under `C:\cache`.
+Every cached response carries a `Cache-Status` header, and the JSON access log on stdout records the status per request. The total cache is capped at 50 GB on disk under `C:\cache`. The cap was 500 GB, more than the host's whole C: drive has free, so the drive would fill long before the cap applied. Every pinned artifact of every image together is a few GB.
 
 Port 8080 serves `http://<cache>:8080/healthz` and `/root.crt`, the root CA certificate clients must trust.
 
@@ -42,7 +42,7 @@ C:\cache\
 - **Index.** `.simplefs-index\<base key>` is a protobuf `StorageMapper`. It maps each varied key to the time stored, fresh until (now plus 720h), stale until (plus 168h), the varied headers, the ETag and the hashed real key. It is written to a `tmp-` file and renamed into place, so a crash cannot leave a partial index.
 - **Writes happen only on a MISS.** A MISS writes the payload with one `os.WriteFile`, then rewrites the index. A HIT reads the payload and writes nothing. [Measure-ArtifactCache.ps1](Measure-ArtifactCache.ps1) checks this: every file's size, creation time and write time are identical before and after the HITs. A refetch after expiry overwrites the same file names.
 - **Restart.** Simplefs keeps its index in memory and reloads it from `.simplefs-index` at start-up. An entry past its fresh time is dropped and its payload deleted. Any lz4 payload that no index entry points to is also deleted. Don't put files into `C:\cache` by hand: they are either ignored or purged.
-- **Size cap and memory.** `directory_size 500GB` is enforced by evicting the oldest entries before a write. Souin buffers the whole upstream body in memory, then simplefs lz4-compresses it in memory before writing. A MISS therefore holds several copies of the artifact in RAM at once, and the client gets no bytes until the upstream download has finished. That is why a MISS is slower than a direct download. Container memory must allow for the largest artifact several times over.
+- **Size cap and memory.** `directory_size 50GB` is enforced by evicting the oldest entries before a write. Expired entries are otherwise removed only at start-up (above), so an artifact whose pin moved on stays on disk until it expires *and* the cache restarts, or until the cap evicts it. Souin buffers the whole upstream body in memory, then simplefs lz4-compresses it in memory before writing. A MISS therefore holds several copies of the artifact in RAM at once, and the client gets no bytes until the upstream download has finished. That is why a MISS is slower than a direct download. Container memory must allow for the largest artifact several times over.
 
 ## Listing the cache
 
@@ -104,7 +104,9 @@ RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 - it sets up the cache before its first download, and a final stage removes the settings before the image is done;
 - **while the settings are in place, every HTTPS host it fetches from is resolved to the cache.**
 
-The last rule matters because Windows' `curl.exe` uses Schannel, and with Schannel `cacert` **replaces** the Windows trust store instead of adding to it. While the `.curlrc` is in place, curl trusts only the cache's root CA, so a direct HTTPS download from any other host fails with `curl: (60) ... untrusted root`. Fetch such hosts before the setup or after the removal, or add them to the Caddyfile and the resolve list.
+The last rule matters because Windows' `curl.exe` uses Schannel, and with Schannel `cacert` **replaces** the Windows trust store instead of adding to it. While the `.curlrc` is in place, curl trusts only the cache's root CA, so a direct HTTPS download from any other host fails with `curl: (60) ... untrusted root`. Fetch such hosts before the setup or after the removal, or add them to the Caddyfile and the resolve list. **Redirects count:** every host a download redirects to must be resolved as well, such as `downloads.php.net` for `windows.php.net`, `dl.google.com` for `go.dev`, and `release-assets.githubusercontent.com` for GitHub releases. curl follows a redirect to an unresolved host straight to the real host, which then fails. A host with nothing worth caching, such as `raw.githubusercontent.com` or `getcomposer.org`, still gets a site in the Caddyfile for this reason: its responses pass through uncached, but curl can verify them.
+
+**Deploy the cache before resolving a new host.** A Dockerfile that resolves a host the running cache has no site for fails its download. So a change that adds hosts to the Caddyfile and to Dockerfiles needs the cache rebuilt and recreated on the runner host first, then the Dockerfile changes merged.
 
 The setup layer keeps the cache's public root certificate and IP address, but no secret. Quote the `CURL_HOME` default: `ARG CURL_HOME=C:\\curl-cache` without quotes loses the backslash and becomes the relative path `C:curl-cache`.
 
@@ -130,9 +132,7 @@ The script bind-mounts a temp folder into the client and the cache, because `doc
 - Minimum and maximum artifact sizes, and unknown-size responses, are not yet enforced. The cache handler cannot reject a response by size before storing it, so this needs a later change.
 - Range (`206`), stale-on-error and concurrent-download behaviour are not yet proven. The smoke test covers MISS, HIT, BYPASS and restart persistence first.
 - Every image's curl downloads go through the cache ([How CI builds use it](#how-ci-builds-use-it)), in Server Core stages too. Windows' own `curl.exe` is 8.13 or newer on Nano Server and Server Core ltsc2019, 2022 and 2025, so it reads the `.curlrc` and knows `ssl-revoke-best-effort`. In a stage with a PowerShell `SHELL`, the `cmd` setup step goes before the `SHELL` line, and `curl.exe` called from PowerShell still sees `CURL_HOME`. The exceptions:
-  - **`far`** doesn't use the cache yet. One `RUN` fetches 7zr.exe from GitHub and Far itself from `www.farmanager.com`, which the cache doesn't serve.
-  - **`php`** doesn't use the cache yet. `windows.php.net` redirects PHP downloads to `downloads.php.net`, and curl follows a redirect to a host the cache doesn't serve straight to the real host, where the cache-only trust store rejects it. Composer comes from `getcomposer.org` too. Both need sites in the Caddyfile first.
-  - **Hosts the Caddyfile doesn't serve yet** are still downloaded directly: `deb.debian.org` (antiword's source, over plain HTTP, so unaffected), `downloads.php.net`, `getcomposer.org` and `www.farmanager.com`. **Redirects count:** every host a download redirects to must be resolved to the cache as well. Adding a host means rebuilding and redeploying the cache *before* any Dockerfile resolves it, or the download fails against a cache that has no site for it.
+  - **Plain HTTP downloads** go direct: antiword's source from `deb.debian.org`. The `.curlrc` resolves port 443 only.
   - **Downloads that don't use curl** aren't affected: `rustup-init` fetching the Rust toolchain, `npm`, `composer` and `go` modules.
 - The official NGINX Windows build cannot be used here: it is 32-bit, and Nano Server has no WoW64 (see DEVELOPER.md). Caddy is the 64-bit replacement.
 

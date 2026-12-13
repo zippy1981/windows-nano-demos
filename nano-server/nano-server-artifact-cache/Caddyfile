@@ -32,7 +32,7 @@
 		simplefs {
 			configuration {
 				path C:/cache
-				directory_size 500GB
+				directory_size 50GB
 			}
 		}
 	}
@@ -137,6 +137,11 @@ windows.php.net {
 	import artifacts windows.php.net
 }
 
+# windows.php.net redirects PHP's zips here
+downloads.php.net {
+	import artifacts downloads.php.net
+}
+
 cdn.mysql.com {
 	import artifacts cdn.mysql.com
 }
@@ -155,6 +160,22 @@ aka.ms {
 
 download.visualstudio.microsoft.com {
 	import artifacts download.visualstudio.microsoft.com
+}
+
+# Licence files that nanoserver-base's download stage fetches next to its GitHub releases. They have no artifact
+# extension, so they pass through uncached; the site exists so a build can resolve the host to the cache at all.
+raw.githubusercontent.com {
+	import artifacts raw.githubusercontent.com
+}
+
+# PHP's Composer installer (passed through: no artifact extension)
+getcomposer.org {
+	import artifacts getcomposer.org
+}
+
+# Far Manager's .7z releases
+www.farmanager.com {
+	import artifacts www.farmanager.com
 }
 
 http://:8080 {

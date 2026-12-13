@@ -29,10 +29,18 @@ def cache_hosts() -> set[str]:
     return set(re.findall(r"^([a-z0-9-]+(?:\.[a-z0-9-]+)+) \{$", CADDYFILE.read_text(encoding="utf-8"), re.MULTILINE))
 
 
-def final_stage(lines: list[str]) -> list[str]:
-    """The instructions from the last FROM on."""
+def stages(lines: list[str]) -> list[list[str]]:
+    """The instructions of each build stage, from its FROM to the next."""
     starts = [i for i, line in enumerate(lines) if line.upper().startswith("FROM ")]
-    return lines[starts[-1] :] if starts else lines
+    return [lines[start:end] for start, end in zip(starts, [*starts[1:], len(lines)], strict=True)]
+
+
+def cache_stage(image_dir: Path) -> tuple[list[str], bool]:
+    """The stage that sets up the cache, and whether it is the final stage (the one that becomes the image)."""
+    all_stages = stages(dockerfile_lines(image_dir))
+    users = [i for i, stage in enumerate(all_stages) if any(RESOLVE_LOOP.search(line) for line in stage)]
+    assert len(users) == 1, f"{image_context(image_dir)}/Dockerfile: set up the cache in exactly one stage"
+    return all_stages[users[0]], users[0] == len(all_stages) - 1
 
 
 CACHE_USERS = [d for d in image_dirs() if any(CACHE_ARG.match(line) for line in dockerfile_lines(d))]
@@ -53,7 +61,9 @@ class TestDockerfileUsesTheCache:
         assert len(loops) == 1, f"{image_context(image_dir)}/Dockerfile: write the .curlrc resolve lines in one RUN"
         hosts = set(loops[0].group(1).split())
         unknown = hosts - cache_hosts()
-        assert not unknown, f"{image_context(image_dir)}/Dockerfile resolves hosts the cache doesn't serve: {sorted(unknown)}"
+        assert not unknown, (
+            f"{image_context(image_dir)}/Dockerfile resolves hosts the cache doesn't serve: {sorted(unknown)}"
+        )
 
     def test_curl_home_never_reaches_the_image(self, image_dir: Path) -> None:
         lines = dockerfile_lines(image_dir)
@@ -62,16 +72,29 @@ class TestDockerfileUsesTheCache:
             f"{image_context(image_dir)}/Dockerfile: CURL_HOME must be an ARG, not ENV, so the image's curl ignores the cache"
         )
 
-    def test_sets_up_the_cache_before_the_first_download(self, image_dir: Path) -> None:
-        lines = final_stage(dockerfile_lines(image_dir))
+    def test_declares_cache_ip_in_the_stage_that_uses_it(self, image_dir: Path) -> None:
+        # A build argument declared before FROM, or in another stage, isn't visible to this stage's RUN steps
+        lines, _ = cache_stage(image_dir)
         setup = next(i for i, line in enumerate(lines) if RESOLVE_LOOP.search(line))
-        first_download = next(i for i, line in enumerate(lines) if DOWNLOAD.search(line) and i != setup)
-        assert setup < first_download, f"{image_context(image_dir)}/Dockerfile downloads before it sets up the cache"
+        assert any(CACHE_ARG.match(line) for line in lines[:setup]), (
+            f"{image_context(image_dir)}/Dockerfile: declare ARG CACHE_IP in the stage that sets up the cache, before it"
+        )
+
+    def test_sets_up_the_cache_before_the_first_download(self, image_dir: Path) -> None:
+        lines, _ = cache_stage(image_dir)
+        setup = next(i for i, line in enumerate(lines) if RESOLVE_LOOP.search(line))
+        downloads = [i for i, line in enumerate(lines) if DOWNLOAD.search(line) and i != setup]
+        assert downloads, f"{image_context(image_dir)}/Dockerfile sets up the cache in a stage that downloads nothing"
+        assert setup < downloads[0], f"{image_context(image_dir)}/Dockerfile downloads before it sets up the cache"
 
     def test_removes_the_cache_settings_after_the_last_download(self, image_dir: Path) -> None:
-        lines = final_stage(dockerfile_lines(image_dir))
+        lines, final = cache_stage(image_dir)
+        if not final:
+            pytest.skip("the cache is set up in a build stage, which never reaches the image")
         cleanups = [i for i, line in enumerate(lines) if CLEANUP.match(line)]
-        assert cleanups, f'{image_context(image_dir)}/Dockerfile: end with RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"'
+        assert cleanups, (
+            f'{image_context(image_dir)}/Dockerfile: end with RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"'
+        )
         last_download = max(i for i, line in enumerate(lines) if DOWNLOAD.search(line))
         assert last_download < cleanups[-1], (
             f"{image_context(image_dir)}/Dockerfile downloads after it removes the cache settings"

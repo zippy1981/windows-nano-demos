@@ -126,7 +126,10 @@ The script bind-mounts a temp folder into the client and the cache, because `doc
 
 - Minimum and maximum artifact sizes, and unknown-size responses, are not yet enforced. The cache handler cannot reject a response by size before storing it, so this needs a later change.
 - Range (`206`), stale-on-error and concurrent-download behaviour are not yet proven. The smoke test covers MISS, HIT, BYPASS and restart persistence first.
-- Only the Go image downloads through the cache so far ([How CI builds use it](#how-ci-builds-use-it)). Each other image opts in by adding the same lines to its Dockerfile, with the hosts it downloads from added to the Caddyfile first if they aren't there.
+- Every Nano Server image's curl downloads go through the cache ([How CI builds use it](#how-ci-builds-use-it)), except:
+  - **`powershell-sqlite-odbc` and `far`** download in Server Core stages with Windows' own `curl.exe`. That is 7.55 on ltsc2019, which has no `ssl-revoke-best-effort`, so the `.curlrc` would break the ltsc2019 build.
+  - **Hosts the Caddyfile doesn't serve yet** are still downloaded directly: `deb.debian.org` (antiword's source), `getcomposer.org` (PHP's Composer installer) and `www.farmanager.com`. Adding a host means rebuilding and redeploying the cache *before* any Dockerfile resolves it, or the download fails against a cache that has no site for it.
+  - **Downloads that don't use curl** aren't affected: `rustup-init` fetching the Rust toolchain, `npm`, `composer` and `go` modules.
 - The official NGINX Windows build cannot be used here: it is 32-bit, and Nano Server has no WoW64 (see DEVELOPER.md). Caddy is the 64-bit replacement.
 
 ## Building

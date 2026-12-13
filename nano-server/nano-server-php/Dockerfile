@@ -31,6 +31,20 @@ ENV \
     NODE_DIRECTORY="C:\\Program Files\\node-v${NODE_VERSION}-win-x64" \
     PHP_DIR="C:\\Program Files\\php"
 
+# The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
+# runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
+# Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
+ARG CACHE_IP
+# Where curl finds the .curlrc that sends it to the cache. A build argument, not ENV, so it never reaches the image.
+# Set with --build-arg CURL_HOME=C:\curl-cache.
+ARG CURL_HOME="C:\\curl-cache"
+# With CACHE_IP: trust the cache's root CA, skip the revocation check its CA can't answer, and resolve the hosts this
+# image downloads from to the cache. They must be hosts the cache's Caddyfile serves (tests/test_artifact_cache_builds.py).
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (github.com codeload.github.com release-assets.githubusercontent.com objects.githubusercontent.com nodejs.org windows.php.net) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+
 # Download and install Node.js. Download to a file first, then tar -xf the file: piping a zip into
 # tar silently drops files on Windows, and tests/test_no_tar_from_pipe.py forbids it here for good.
 RUN mkdir "%NODE_DIRECTORY%" && \
@@ -74,6 +88,10 @@ RUN curl -fsSL https://getcomposer.org/installer | php -- --install-dir="%PHP_DI
     echo @php "%PHP_DIR%\\composer.phar" %* > "%PHP_DIR%\\composer.bat" && \
     npm install -g npm@%NPM_VERSION% vite && \
     composer global require laravel/installer
+
+# The last download is done, so remove the cache settings. CURL_HOME is a build argument, so the image's curl never
+# looks there anyway.
+RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 
 # The container has two users, ContainerAdministrator and ContainerUser.
 # They don't show up in the Net User command, but they have profile directories with registry hives.

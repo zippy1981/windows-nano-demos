@@ -210,6 +210,42 @@ def test_fetch_clears_an_earlier_download(tmp_path: Path) -> None:
     assert not (tmp_path / "out" / name / "stale.txt").exists()
 
 
+@pytest.mark.parametrize("name", sorted(n for n, t in bp.TOOLS.items() if t.removed))
+def test_removed_files_are_the_ones_the_dockerfile_deletes(name: str) -> None:
+    """The scan drops these files; if the Dockerfile stops deleting one, the scan would miss what the image ships."""
+    tool = bp.TOOLS[name]
+    deletes = [
+        line for line in (bp.REPO_ROOT / tool.dockerfile).read_text(encoding="utf-8").splitlines() if "del " in line
+    ]
+    for path in tool.removed:
+        windows_path = path.replace("/", "\\")
+        assert any(windows_path in line for line in deletes), f"{tool.dockerfile} doesn't delete {windows_path}"
+
+
+def php_fetch_setup(tmp_path: Path, files: dict[str, bytes]) -> tuple[Path, bytes]:
+    root = tmp_path / "repo"
+    write_dockerfile(root, bp.TOOLS["php"], "ENV PHP_VERSION=8.5.13 \\\n    PHP_VS_VERSION=17\n")
+    return root, make_zip(files)
+
+
+def test_fetch_drops_the_files_the_dockerfile_deletes(tmp_path: Path) -> None:
+    root, body = php_fetch_setup(
+        tmp_path,
+        {"php.exe": b"MZ", "libpq.dll": b"MZ", "ext/php_pgsql.dll": b"MZ", "ext/php_pdo_pgsql.dll": b"MZ"},
+    )
+    result = bp.fetch("php", tmp_path / "out", root, opener=opener_for(body))
+    files = Path(str(result["path"]))
+    assert (files / "php.exe").is_file()
+    assert not (files / "libpq.dll").exists()
+    assert not (files / "ext" / "php_pgsql.dll").exists()
+
+
+def test_fetch_fails_when_a_removed_file_is_missing(tmp_path: Path) -> None:
+    root, body = php_fetch_setup(tmp_path, {"php.exe": b"MZ"})
+    with pytest.raises(ValueError, match="has no libpq.dll"):
+        bp.fetch("php", tmp_path / "out", root, opener=opener_for(body))
+
+
 def test_fetch_fails_on_a_hash_mismatch_and_removes_the_download(tmp_path: Path) -> None:
     root, name, body = fetch_setup(tmp_path / "repo", "0" * 64)
     with pytest.raises(ValueError, match="SHA-256 mismatch"):

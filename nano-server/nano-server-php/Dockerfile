@@ -57,11 +57,15 @@ RUN mkdir "%NODE_DIRECTORY%" && \
 # Download to a file first: piping the zip into tar silently skips entries (it dropped brotlicommon.dll, which
 # php_curl.dll needs). That stays forbidden here even after the upstream fix lands
 # (https://github.com/zippy1981/windows-nano-baseimages/issues/8, tests/test_no_tar_from_pipe.py).
+# The PostgreSQL extensions are deleted with the libpq.dll they load: PHP 8.5.13 still bundles libpq 16.15, which has
+# known vulnerabilities, and this image never enables them. Restore them once PHP ships a fixed libpq (#145).
+# scripts/binary_pins.py drops the same files before the binary scan.
 # The last command fails the build if any of the enabled extensions doesn't load
 RUN mkdir "%PHP_DIR%" && \
     curl -fLo php.zip https://windows.php.net/downloads/releases/archives/php-%PHP_VERSION%-nts-Win32-vs%PHP_VS_VERSION%-x64.zip && \
     tar -xf php.zip -C "%PHP_DIR%" && \
     del php.zip && \
+    del "%PHP_DIR%\libpq.dll" "%PHP_DIR%\ext\php_pgsql.dll" "%PHP_DIR%\ext\php_pdo_pgsql.dll" && \
     echo extension_dir="%PHP_DIR%\ext" >> "%PHP_DIR%\php.ini" && \
     echo extension=curl >> "%PHP_DIR%\php.ini" && \
     echo extension=fileinfo >> "%PHP_DIR%\php.ini" && \

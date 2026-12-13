@@ -53,6 +53,8 @@ class Tool:
     sha256_pin: str = ""
     # PHP_VERSION=8.5.12-1: the part after the dash is the build number, not part of the version NVD knows
     version_split: str = ""
+    # Paths inside the archive that the Dockerfile deletes after unpacking, so the scan sees what the image ships
+    removed: tuple[str, ...] = ()
 
 
 TOOLS: dict[str, Tool] = {
@@ -74,6 +76,8 @@ TOOLS: dict[str, Tool] = {
             "php.zip",
             cpe="cpe:2.3:a:php:php:{version}:*:*:*:*:*:*:*",
             version_split="-",
+            # PHP bundles libpq 16.15, which has known vulnerabilities; the image never enables pgsql (#145)
+            removed=("libpq.dll", "ext/php_pgsql.dll", "ext/php_pdo_pgsql.dll"),
         ),
         Tool(
             "node",
@@ -221,6 +225,11 @@ def fetch(name: str, out: Path, root: Path = REPO_ROOT, **download_args) -> dict
             f"SHA-256 mismatch for {resolved.url}: {resolved.dockerfile} pins {resolved.sha256_pin}, got {sha256}"
         )
     unpack(archive, files)
+    for path in TOOLS[name].removed:
+        target = files / path
+        if not target.is_file():
+            raise ValueError(f"{resolved.url} has no {path}, which {resolved.dockerfile} deletes; update `removed`")
+        target.unlink()
     return {
         "tool": name,
         "version": resolved.version,

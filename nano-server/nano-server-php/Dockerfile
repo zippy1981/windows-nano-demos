@@ -81,6 +81,11 @@ RUN mkdir "%MICROEDITOR_PATH%" && \
 RUN reg query HKCU\Environment 2> NUL || reg add HKCU\Environment /v PATH
 RUN setx PATH "%PHP_DIR%;%USERPROFILE%\AppData\Roaming\Composer\vendor\bin;%NODE_DIRECTORY%;%MICROEDITOR_PATH%"
 
+# The last download through the cache is done, so remove the cache settings before Composer: with Schannel, the
+# .curlrc's cacert replaces the Windows trust store, so curl couldn't verify getcomposer.org, which the cache doesn't
+# serve. CURL_HOME is a build argument, so the image's curl never looks there anyway.
+RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
+
 # Download Composer and place composer.phar in %PHP_DIR%.
 # Install the Laravel installer as well. It creates Laravel projects that will execute.
 # npm is pinned so a new npm major can't drop support for the pinned Node version.
@@ -88,10 +93,6 @@ RUN curl -fsSL https://getcomposer.org/installer | php -- --install-dir="%PHP_DI
     echo @php "%PHP_DIR%\\composer.phar" %* > "%PHP_DIR%\\composer.bat" && \
     npm install -g npm@%NPM_VERSION% vite && \
     composer global require laravel/installer
-
-# The last download is done, so remove the cache settings. CURL_HOME is a build argument, so the image's curl never
-# looks there anyway.
-RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 
 # The container has two users, ContainerAdministrator and ContainerUser.
 # They don't show up in the Net User command, but they have profile directories with registry hives.

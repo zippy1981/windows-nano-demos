@@ -101,7 +101,10 @@ RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 
 - it resolves only hosts the Caddyfile serves;
 - `CURL_HOME` is never an `ENV`;
-- it sets up the cache before its first download, and removes the settings after its last one.
+- it sets up the cache before its first download, and a final stage removes the settings before the image is done;
+- **while the settings are in place, every HTTPS host it fetches from is resolved to the cache.**
+
+The last rule matters because Windows' `curl.exe` uses Schannel, and with Schannel `cacert` **replaces** the Windows trust store instead of adding to it. While the `.curlrc` is in place, curl trusts only the cache's root CA, so a direct HTTPS download from any other host fails with `curl: (60) ... untrusted root`. Fetch such hosts before the setup or after the removal (PHP does this for Composer), or add them to the Caddyfile and the resolve list.
 
 The setup layer keeps the cache's public root certificate and IP address, but no secret. Quote the `CURL_HOME` default: `ARG CURL_HOME=C:\\curl-cache` without quotes loses the backslash and becomes the relative path `C:curl-cache`.
 
@@ -127,7 +130,8 @@ The script bind-mounts a temp folder into the client and the cache, because `doc
 - Minimum and maximum artifact sizes, and unknown-size responses, are not yet enforced. The cache handler cannot reject a response by size before storing it, so this needs a later change.
 - Range (`206`), stale-on-error and concurrent-download behaviour are not yet proven. The smoke test covers MISS, HIT, BYPASS and restart persistence first.
 - Every image's curl downloads go through the cache ([How CI builds use it](#how-ci-builds-use-it)), in Server Core stages too. Windows' own `curl.exe` is 8.13 or newer on Nano Server and Server Core ltsc2019, 2022 and 2025, so it reads the `.curlrc` and knows `ssl-revoke-best-effort`. In a stage with a PowerShell `SHELL`, the `cmd` setup step goes before the `SHELL` line, and `curl.exe` called from PowerShell still sees `CURL_HOME`. The exceptions:
-  - **Hosts the Caddyfile doesn't serve yet** are still downloaded directly: `deb.debian.org` (antiword's source), `getcomposer.org` (PHP's Composer installer) and `www.farmanager.com`. Adding a host means rebuilding and redeploying the cache *before* any Dockerfile resolves it, or the download fails against a cache that has no site for it.
+  - **`far`** doesn't use the cache yet. One `RUN` fetches 7zr.exe from GitHub and Far itself from `www.farmanager.com`, which the cache doesn't serve.
+  - **Hosts the Caddyfile doesn't serve yet** are still downloaded directly: `deb.debian.org` (antiword's source, over plain HTTP, so unaffected), `getcomposer.org` (PHP's Composer installer, fetched after the removal step) and `www.farmanager.com`. Adding a host means rebuilding and redeploying the cache *before* any Dockerfile resolves it, or the download fails against a cache that has no site for it.
   - **Downloads that don't use curl** aren't affected: `rustup-init` fetching the Rust toolchain, `npm`, `composer` and `go` modules.
 - The official NGINX Windows build cannot be used here: it is 32-bit, and Nano Server has no WoW64 (see DEVELOPER.md). Caddy is the 64-bit replacement.
 

@@ -19,6 +19,7 @@ BUILD_WORKFLOW = WORKFLOWS_DIR / "build-windows-image.yml"
 
 CACHE_ARG = re.compile(r"^ARG\s+CACHE_IP\b")
 RESOLVE_LOOP = re.compile(r"for %h in \(([^)]*)\) do @echo resolve")
+HTTPS_HOST = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 CLEANUP = re.compile(r'^RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"$')
 # A RUN that calls curl with options, which is how every Dockerfile here downloads. Not CURL_HOME or curl-cache.
 DOWNLOAD = re.compile(r"^RUN\b.*\bcurl(?:\.exe)?\s+-", re.IGNORECASE)
@@ -87,17 +88,31 @@ class TestDockerfileUsesTheCache:
         assert downloads, f"{image_context(image_dir)}/Dockerfile sets up the cache in a stage that downloads nothing"
         assert setup < downloads[0], f"{image_context(image_dir)}/Dockerfile downloads before it sets up the cache"
 
-    def test_removes_the_cache_settings_after_the_last_download(self, image_dir: Path) -> None:
+    def test_removes_the_cache_settings_before_the_image(self, image_dir: Path) -> None:
         lines, final = cache_stage(image_dir)
         if not final:
             pytest.skip("the cache is set up in a build stage, which never reaches the image")
-        cleanups = [i for i, line in enumerate(lines) if CLEANUP.match(line)]
-        assert cleanups, (
-            f'{image_context(image_dir)}/Dockerfile: end with RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"'
+        setup = next(i for i, line in enumerate(lines) if RESOLVE_LOOP.search(line))
+        assert any(CLEANUP.match(line) for line in lines[setup:]), (
+            f'{image_context(image_dir)}/Dockerfile: add RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%" '
+            "after the last download through the cache"
         )
-        last_download = max(i for i, line in enumerate(lines) if DOWNLOAD.search(line))
-        assert last_download < cleanups[-1], (
-            f"{image_context(image_dir)}/Dockerfile downloads after it removes the cache settings"
+
+    def test_reaches_only_cached_hosts_while_the_cache_is_set_up(self, image_dir: Path) -> None:
+        # With Schannel, the .curlrc's cacert replaces the Windows trust store, so while it is in place curl can only
+        # verify the cache. An HTTPS host it doesn't resolve to the cache fails with "untrusted root" (curl 60).
+        lines, _ = cache_stage(image_dir)
+        setup = next(i for i, line in enumerate(lines) if RESOLVE_LOOP.search(line))
+        resolved = set(RESOLVE_LOOP.search(lines[setup]).group(1).split())
+        end = next((i for i, line in enumerate(lines) if i > setup and CLEANUP.match(line)), len(lines))
+        reached = {
+            host for line in lines[setup + 1 : end] if line.startswith("RUN") for host in HTTPS_HOST.findall(line)
+        }
+        missing = reached - resolved
+        assert not missing, (
+            f"{image_context(image_dir)}/Dockerfile fetches {sorted(missing)} over HTTPS while the cache's .curlrc is "
+            "in place, but doesn't resolve them to the cache. Add them to the Caddyfile and the resolve list, or "
+            "download them before the setup or after the cleanup."
         )
 
 

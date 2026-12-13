@@ -84,7 +84,10 @@ RUN setx PATH "%PHP_DIR%;%USERPROFILE%\AppData\Roaming\Composer\vendor\bin;%NODE
 # Download Composer and place composer.phar in %PHP_DIR%.
 # Install the Laravel installer as well. It creates Laravel projects that will execute.
 # npm is pinned so a new npm major can't drop support for the pinned Node version.
-RUN curl -fsSL https://getcomposer.org/installer | php -- --install-dir="%PHP_DIR%" && \
+# Download the installer to a file first: piped into php, it arrived cut short on ltsc2019 ("Unclosed '{'").
+RUN curl -fsSLo composer-setup.php https://getcomposer.org/installer && \
+    php composer-setup.php --install-dir="%PHP_DIR%" && \
+    del composer-setup.php && \
     echo @php "%PHP_DIR%\\composer.phar" %* > "%PHP_DIR%\\composer.bat" && \
     npm install -g npm@%NPM_VERSION% vite && \
     composer global require laravel/installer

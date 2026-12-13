@@ -18,10 +18,10 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts
 FROM ${BASE_IMAGE}
 
 ENV \
-    RUNNER_VERSION=2.338.2 \
+    RUNNER_VERSION=2.339.0 \
     DOCKER_VERSION=29.9.3 \
-    MINGIT_VERSION=2.56.0.4 \
-    MINGIT_TAG=v2.56.0.windows.4 \
+    MINGIT_VERSION=2.56.1.2 \
+    MINGIT_TAG=v2.56.1.windows.2 \
     RUNNER_DIR="C:\\actions-runner" \
     PWSH_DIR="C:\\Program Files\\PowerShell\\7" \
     DOCKER_DIR="C:\\Program Files\\docker" \

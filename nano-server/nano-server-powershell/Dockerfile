@@ -16,8 +16,8 @@ FROM ${BASE_IMAGE}
 # Pinned tool and module versions. PowerShell 7 itself comes from the base image, in C:\Program Files\PowerShell\7 and
 # on the machine PATH, with telemetry off; smoke-test.ps1 checks that its version is new enough (issue #71).
 ENV \
-    MINGIT_VERSION=2.56.0.4 \
-    MINGIT_TAG=v2.56.0.windows.4 \
+    MINGIT_VERSION=2.56.1.2 \
+    MINGIT_TAG=v2.56.1.windows.2 \
     MINGIT_DIR="C:\\Program Files\\MinGit" \
     MICROEDITOR_VERSION=2.0.15 \
     MICROEDITOR_PATH="C:\\Program Files\\micro-2.0.15" \

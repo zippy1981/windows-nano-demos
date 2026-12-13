@@ -19,9 +19,9 @@ FROM ${BASE_IMAGE}
 # Pinned versions
 ENV \
     MICROEDITOR_VERSION=2.0.15 \
-    NODE_VERSION=26.13.0 \
+    NODE_VERSION=26.15.0 \
     NPM_VERSION=12.2.2 \
-    PHP_VERSION=8.5.12-1 \
+    PHP_VERSION=8.5.13 \
     PHP_VS_VERSION=17
 
 # Install locations derived from the versions above.

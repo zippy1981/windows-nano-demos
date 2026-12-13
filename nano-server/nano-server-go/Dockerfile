@@ -25,9 +25,9 @@ ENV \
     GOTOOLCHAIN=local \
     GOROOT="C:\\Program Files\\go" \
     GOPATH="C:\\users\\containeruser\\go" \
-    MINGIT_VERSION=2.56.0 \
-    MINGIT_RELEASE=2.56.0.windows.4 \
-    MINGIT_BUILD=2.56.0.4 \
+    MINGIT_VERSION=2.56.1 \
+    MINGIT_RELEASE=2.56.1.windows.2 \
+    MINGIT_BUILD=2.56.1.2 \
     MINGIT_DIR="C:\\Program Files\\MinGit" \
     MICROEDITOR_VERSION=2.0.15 \
     MICROEDITOR_PATH="C:\\Program Files\\micro-2.0.15"

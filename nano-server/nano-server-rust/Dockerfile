@@ -23,8 +23,8 @@ ENV \
     RUST_HOST=x86_64-pc-windows-gnu \
     RUSTUP_HOME="C:\\rust\\rustup" \
     CARGO_HOME="C:\\rust\\cargo" \
-    MINGIT_VERSION=2.56.0.4 \
-    MINGIT_TAG=v2.56.0.windows.4 \
+    MINGIT_VERSION=2.56.1.2 \
+    MINGIT_TAG=v2.56.1.windows.2 \
     MINGIT_PATH="C:\\Program Files\\MinGit" \
     MICROEDITOR_VERSION=2.0.15 \
     MICROEDITOR_PATH="C:\\Program Files\\micro-2.0.15"

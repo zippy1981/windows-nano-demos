@@ -3,7 +3,7 @@
 A Windows nanoserver container for Go development. It contains:
 
 - [Go](https://go.dev/) for windows-amd64: 1.27.5 by default, or any version through `GO_VERSION`. `CGO_ENABLED=0` by default because there is no C compiler on nanoserver (see [cgo](#cgo) to build one that has), and `GOTOOLCHAIN=local`, so `go` never downloads a different toolchain behind your back.
-- [MinGit](https://github.com/git-for-windows/git/releases) 2.56.0 so `go get` and modules hosted in git repositories work
+- [MinGit](https://github.com/git-for-windows/git/releases) 2.56.1 so `go get` and modules hosted in git repositories work
 - The [micro](https://micro-editor.github.io/) text editor
 
 `GOPATH` is `C:\users\containeruser\go`. Both the Go `bin` folder and `%GOPATH%\bin` are in your path, so tools installed with `go install` can be run directly.

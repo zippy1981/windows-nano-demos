@@ -10,8 +10,8 @@ Available at <https://hub.docker.com/repository/docker/zippy1981/windows-nano-ph
 
 | Component | Version |
 | --- | --- |
-| PHP (NTS x64, vs17) | 8.5.12-1 |
-| Node.js (LTS) | 26.13.0 |
+| PHP (NTS x64, vs17) | 8.5.13 |
+| Node.js (LTS) | 26.15.0 |
 | npm | 12.2.2 |
 | micro | 2.0.15 |
 | Composer | latest at build time |

@@ -7,7 +7,7 @@
 # be seen to work before it blocks. On main, on the weekly run and by hand, a vulnerability with a fix, high or critical,
 # fails the tool's check. The weekly run catches advisories published after a pin was set.
 #
-# Covered: go, php, node, pandoc and micro. The other pinned tools (MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano,
+# Covered: go, php, node and pandoc. The other pinned tools (MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano,
 # llvm-mingw, Rust, OpenSSH, Far, the PowerShell modules, the Docker CLI and the Actions runner) are follow-ups. See the
 # issue linked from ADR 0025. The Go image also builds older Go lines in its matrix; only the Dockerfile's default is scanned.
 #
@@ -119,7 +119,7 @@ jobs:
           "$(@($r).Count) executables and DLLs checked ($($native.Count) native); $($lacking.Count) lack ASLR or DEP (reported only)." >> $env:GITHUB_STEP_SUMMARY
           foreach ($file in $lacking) { "- $($file.Name)" >> $env:GITHUB_STEP_SUMMARY }
 
-      # Syft catalogues what it can read from the files (Go modules in micro and the Go toolchain, the Node.js binary).
+      # Syft catalogues what it can read from the files (Go modules in the Go toolchain, the Node.js binary).
       # The tool itself is added with its NVD name where it has one, because C and Haskell programs carry no metadata.
       - name: Write the SBOM with Syft
         env:

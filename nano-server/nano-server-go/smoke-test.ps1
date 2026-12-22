@@ -34,7 +34,7 @@ function Build-Derived([string]$Tag, [string]$Dockerfile) {
 
 try {
     # nanoserver has no where.exe, so run each tool to prove it is on PATH
-    docker run --rm $Image "go version && go env GOPATH CGO_ENABLED GOTOOLCHAIN && git --version && micro -version"
+    docker run --rm $Image "go version && go env GOPATH CGO_ENABLED GOTOOLCHAIN && git --version"
     if ($LASTEXITCODE) { throw "tool check failed: $LASTEXITCODE" }
     $reported = docker run --rm $Image "go version"
     if ($reported -notmatch "go$([regex]::Escape($goVersion)) windows/amd64") { throw "expected Go $goVersion, image reports: $reported" }

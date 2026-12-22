@@ -1,4 +1,4 @@
-# windows-nano-rust: Rust (gnu toolchain) with cargo, MinGit and the micro editor on Nano Server.
+# windows-nano-rust: Rust (gnu toolchain) with cargo and MinGit on Nano Server.
 # Docker Hub categories: languages-and-frameworks, developer-tools
 #
 # Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-rust):
@@ -25,9 +25,7 @@ ENV \
     CARGO_HOME="C:\\rust\\cargo" \
     MINGIT_VERSION=2.56.1.2 \
     MINGIT_TAG=v2.56.1.windows.2 \
-    MINGIT_PATH="C:\\Program Files\\MinGit" \
-    MICROEDITOR_VERSION=2.0.15 \
-    MICROEDITOR_PATH="C:\\Program Files\\micro-2.0.15"
+    MINGIT_PATH="C:\\Program Files\\MinGit"
 
 # The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
 # runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
@@ -59,12 +57,6 @@ RUN mkdir "%MINGIT_PATH%" && \
     tar -xf mingit.zip -C "%MINGIT_PATH%" && \
     del mingit.zip
 
-# Install micro editor
-RUN mkdir "%MICROEDITOR_PATH%" && \
-    curl -fLO https://github.com/micro-editor/micro/releases/download/v%MICROEDITOR_VERSION%/micro-%MICROEDITOR_VERSION%-win64.zip && \
-    tar -xf micro-%MICROEDITOR_VERSION%-win64.zip -C "%ProgramFiles%" && \
-    del micro-%MICROEDITOR_VERSION%-win64.zip
-
 # The last download is done, so remove the cache settings. CURL_HOME is a build argument, so the image's curl never
 # looks there anyway.
 RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
@@ -73,7 +65,7 @@ RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 # The users path is empty at this point so we dont need to append
 # Set path. In nano 2019 we need to make the users environment key before we can add values to it. We dont need the call to reg.exe in 2022
 RUN reg query HKCU\Environment 2> NUL || reg add HKCU\Environment /v PATH
-RUN setx PATH "%CARGO_HOME%\bin;%MINGIT_PATH%\cmd;%MICROEDITOR_PATH%"
+RUN setx PATH "%CARGO_HOME%\bin;%MINGIT_PATH%\cmd"
 
 # The container has two users, ContainerAdministrator and ContainerUser.
 # They don't show up in the Net User command, but they have profile directories with registry hives.

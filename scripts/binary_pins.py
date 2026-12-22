@@ -96,13 +96,6 @@ TOOLS: dict[str, Tool] = {
             cpe="cpe:2.3:a:pandoc:pandoc:{version}:*:*:*:*:*:*:*",
             sha256_pin="PANDOC_SHA256",
         ),
-        Tool(
-            "micro",
-            "nano-server/nano-server-go/Dockerfile",
-            "MICROEDITOR_VERSION",
-            "https://github.com/micro-editor/micro/releases/download/v{version}/micro-{version}-win64.zip",
-            "micro.zip",
-        ),
     )
 }
 

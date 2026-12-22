@@ -1,4 +1,4 @@
-# windows-nano-go: Go, MinGit and the micro editor on Nano Server. CI builds the two Go releases Go still supports.
+# windows-nano-go: Go and MinGit on Nano Server. CI builds the two Go releases Go still supports.
 # Docker Hub categories: languages-and-frameworks, developer-tools
 #
 # Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-go):
@@ -28,11 +28,9 @@ ENV \
     MINGIT_VERSION=2.56.1 \
     MINGIT_RELEASE=2.56.1.windows.2 \
     MINGIT_BUILD=2.56.1.2 \
-    MINGIT_DIR="C:\\Program Files\\MinGit" \
-    MICROEDITOR_VERSION=2.0.15 \
-    MICROEDITOR_PATH="C:\\Program Files\\micro-2.0.15"
+    MINGIT_DIR="C:\\Program Files\\MinGit"
 
-# Go, MinGit and micro need no host DLLs, so unlike the PHP image there is no
+# Go and MinGit need no host DLLs, so unlike the PHP image there is no
 # COPY system32\* step. If one is ever needed, stage it in build.cmd and add the COPY here.
 
 # The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
@@ -64,20 +62,14 @@ RUN mkdir "%MINGIT_DIR%" && \
     tar -xf MinGit-%MINGIT_BUILD%-64-bit.zip -C "%MINGIT_DIR%" && \
     del MinGit-%MINGIT_BUILD%-64-bit.zip
 
-# Install micro editor
-RUN mkdir "%MICROEDITOR_PATH%" && \
-    curl -fLO https://github.com/micro-editor/micro/releases/download/v%MICROEDITOR_VERSION%/micro-%MICROEDITOR_VERSION%-win64.zip && \
-    tar -xf micro-%MICROEDITOR_VERSION%-win64.zip -C "%ProgramFiles%" && \
-    del micro-%MICROEDITOR_VERSION%-win64.zip
-
 # Add what we installed to the path
 # The users path is empty at this point so we dont need to append
 # Set path. In nano 2019 we need to make the users environment key before we can add values to it. We dont need the call to reg.exe in 2022
 RUN reg query HKCU\Environment 2> NUL || reg add HKCU\Environment /v PATH
 RUN mkdir "%GOPATH%\bin" && \
-    setx PATH "%GOROOT%\bin;%GOPATH%\bin;%MINGIT_DIR%\cmd;%MICROEDITOR_PATH%"
+    setx PATH "%GOROOT%\bin;%GOPATH%\bin;%MINGIT_DIR%\cmd"
 
-# Optional cgo support (plans/go-cgo.md). These come after the Go, MinGit and micro layers so the cgo-off and cgo-on builds
+# Optional cgo support (plans/go-cgo.md). These come after the Go and MinGit layers so the cgo-off and cgo-on builds
 # share them. CGO=0 (the default) changes nothing in the filesystem. CGO=1 installs llvm-mingw (clang, ucrt, x86_64), which is
 # a plain zip that nanoserver's tar can extract on ltsc2019, ltsc2022 and ltsc2025.
 # CGO: 1 adds the C toolchain and sets CGO_ENABLED=1; 0 builds the plain image. Set with --build-arg CGO=1.
@@ -102,7 +94,7 @@ RUN if "%CGO%"=="1" ( \
     (for /d %v in (lib\clang\*) do del /q /f %v\lib\windows\*-aarch64.* %v\lib\windows\*-arm.* %v\lib\windows\*-i386.* 2>NUL & ver >NUL) && \
     rmdir /s /q python busybox && \
     (del /q /f bin\lldb* bin\liblldb.dll bin\libpython* bin\clangd.exe bin\clang-tidy.exe 2>NUL & ver >NUL) && \
-    setx PATH "%ProgramFiles%\llvm-mingw\bin;%GOROOT%\bin;%GOPATH%\bin;%MINGIT_DIR%\cmd;%MICROEDITOR_PATH%" && \
+    setx PATH "%ProgramFiles%\llvm-mingw\bin;%GOROOT%\bin;%GOPATH%\bin;%MINGIT_DIR%\cmd" && \
     go env -w CC=x86_64-w64-mingw32-clang CXX=x86_64-w64-mingw32-clang++ \
     )
 

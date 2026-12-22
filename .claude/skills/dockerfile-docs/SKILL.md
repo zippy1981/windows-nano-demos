@@ -12,7 +12,7 @@ Each Dockerfile explains itself, so you don't need the README to build it. `test
 The file starts with a comment block, before the first `ARG`:
 
 ```dockerfile
-# windows-nano-go: Go, MinGit and the micro editor on Nano Server. CI builds the three newest Go releases.
+# windows-nano-go: Go and MinGit on Nano Server. CI builds the three newest Go releases.
 # Docker Hub categories: languages-and-frameworks, developer-tools
 #
 # (optional) Anything a builder must know first, such as a base-image exception for one Windows version.

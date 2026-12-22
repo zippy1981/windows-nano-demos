@@ -25,7 +25,7 @@ In short:
 - The source: CodeQL (workflows and Python) and zizmor audit the workflows, gitleaks searches the history
   for secrets, dependency review checks the actions a pull request adds, and OpenSSF Scorecard rates the
   repo's practices. Every action is pinned to a commit SHA.
-- The binaries: the tools the Dockerfiles download at pinned versions (Go, PHP, Node.js, Pandoc and micro so far)
+- The binaries: the tools the Dockerfiles download at pinned versions (Go, PHP, Node.js and Pandoc so far)
   are downloaded, checked for ASLR and DEP, catalogued with Syft and scanned with Grype on every pull request,
   on `main` and weekly. Pull requests only report; on `main` a fixable high-severity vulnerability fails.
 - The images: every published tag (each image, variant and Windows version) is catalogued with Syft from

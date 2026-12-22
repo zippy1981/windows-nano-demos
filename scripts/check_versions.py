@@ -48,7 +48,6 @@ SOURCES: dict[str, tuple[str, str, str]] = {
         "",
     ),
     "MINGIT_VERSION": ("github", "git-for-windows/git", "also update MINGIT_TAG (or MINGIT_RELEASE and MINGIT_BUILD)"),
-    "MICROEDITOR_VERSION": ("github", "micro-editor/micro", "also update MICROEDITOR_PATH"),
     "LLVM_MINGW_VERSION": ("github", "mstorsjo/llvm-mingw", ""),
     "MYSQL_VERSION": ("tags", "mysql/mysql-server|mysql-{series}.", "newest in the pinned series"),
     "NODE_VERSION": ("node", "", "newest LTS"),

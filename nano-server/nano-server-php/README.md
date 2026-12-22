@@ -1,6 +1,6 @@
 # Node and PHP development windows nano server development container
 
-Node and PHP actually work. A text editor called [micro](https://github.com/micro-editor/micro) is available.
+Node and PHP actually work.
 
 Vite, Composer and the Laravel installer are installed and in your path.
 
@@ -13,7 +13,6 @@ Available at <https://hub.docker.com/repository/docker/zippy1981/windows-nano-ph
 | PHP (NTS x64, vs17) | 8.5.13 |
 | Node.js (LTS) | 26.15.0 |
 | npm | 12.2.2 |
-| micro | 2.0.15 |
 | Composer | latest at build time |
 
 The PHP build enables the `curl`, `fileinfo`, `openssl` and `zip` extensions. The image is built on [`zippy1981/nanoserver-base`](https://github.com/zippy1981/windows-nano-baseimages/tree/main/images/nanoserver-base), which ships the Visual C++ runtime DLLs PHP needs, as well as bsdtar, `jq` and Microsoft Edit (ADR 0017).

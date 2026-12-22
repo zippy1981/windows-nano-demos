@@ -1,5 +1,5 @@
 ---
-description: "Checks for and applies newer versions of the tools pinned in this repo's Dockerfiles (PHP, Node.js, micro editor, Windows base image tags). Use when asked to update, bump, or check for outdated versions."
+description: "Checks for and applies newer versions of the tools pinned in this repo's Dockerfiles (PHP, Node.js, Windows base image tags). Use when asked to update, bump, or check for outdated versions."
 mode: subagent
 permission:
   read: allow

@@ -4,7 +4,6 @@ A Windows nanoserver container for Go development. It contains:
 
 - [Go](https://go.dev/) for windows-amd64: 1.27.5 by default, or any version through `GO_VERSION`. `CGO_ENABLED=0` by default because there is no C compiler on nanoserver (see [cgo](#cgo) to build one that has), and `GOTOOLCHAIN=local`, so `go` never downloads a different toolchain behind your back.
 - [MinGit](https://github.com/git-for-windows/git/releases) 2.56.1 so `go get` and modules hosted in git repositories work
-- The [micro](https://micro-editor.github.io/) text editor
 
 `GOPATH` is `C:\users\containeruser\go`. Both the Go `bin` folder and `%GOPATH%\bin` are in your path, so tools installed with `go install` can be run directly.
 
@@ -63,7 +62,7 @@ build.cmd
 It tags the image `windows-nano-go:<go version>-cgo-<windows version>` (or `windows-nano-go:cgo-<windows version>` when `GO_VERSION` is unset) and never the plain tags. `go env CGO_ENABLED CC CXX` then shows `1`, `x86_64-w64-mingw32-clang` and `x86_64-w64-mingw32-clang++`. `CC_TOOLCHAIN` names the toolchain; `llvm-mingw` is the default and the only one supported, and any other value fails the build.
 
 - Toolchain: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) 20261104 (clang 23, mingw-w64, ucrt, x86_64), pinned as `LLVM_MINGW_VERSION` in the Dockerfile. It is a plain zip that nanoserver's `tar` extracts on all three Windows versions.
-- Size: about 1.27 GB on ltsc2025, 416 MB more than the plain 854 MB image (the untrimmed toolchain added 755 MB). Extracting the zip takes 10 to 15 minutes under Hyper-V, but the toolchain is its own layer after Go, MinGit and micro, so it rebuilds only when the pin changes, and the plain image shares every other layer.
+- Size: about 1.27 GB on ltsc2025, 416 MB more than the plain 854 MB image (the untrimmed toolchain added 755 MB). Extracting the zip takes 10 to 15 minutes under Hyper-V, but the toolchain is its own layer after Go and MinGit, so it rebuilds only when the pin changes, and the plain image shares every other layer.
 - The Dockerfile deletes the unusable i686, aarch64, armv7 and arm64ec toolchains, and lldb, clangd, clang-tidy and Python, in the same step as the extraction.
 - The first `import "C"` build is slow because Go compiles its `runtime/cgo` with clang.
 - Licences: llvm-mingw is LLVM (Apache-2.0 with LLVM exceptions) and mingw-w64 (permissive ZPL, public domain and BSD-style licences). Programs you build with it carry no GPL terms.
@@ -84,5 +83,5 @@ docker run -it --rm windows-nano-go:2025 cmd
 Quick check of the tools:
 
 ```cmd
-docker run --rm windows-nano-go:2025 "go version && git --version && micro -version"
+docker run --rm windows-nano-go:2025 "go version && git --version"
 ```

@@ -178,12 +178,12 @@ def test_unpack_rejects_an_executable_that_is_not_a_pe(tmp_path: Path) -> None:
 
 
 def fetch_setup(tmp_path: Path, sha256: str | None) -> tuple[Path, str, bytes]:
-    """A repo whose Dockerfile pins pandoc with a hash (sha256 given), or micro without one."""
+    """A repo whose Dockerfile pins pandoc with a hash (sha256 given), or go without one."""
     if sha256:
         write_dockerfile(tmp_path, bp.TOOLS["pandoc"], f"ARG PANDOC_VERSION=3.14\nARG PANDOC_SHA256={sha256}\n")
         return tmp_path, "pandoc", make_zip({"pandoc-3.14/pandoc.exe": b"MZ"})
-    write_dockerfile(tmp_path, bp.TOOLS["micro"], "ENV MICROEDITOR_VERSION=2.0.15\n")
-    return tmp_path, "micro", make_zip({"micro.exe": b"MZ"})
+    write_dockerfile(tmp_path, bp.TOOLS["go"], "ENV GO_VERSION=1.27.5\n")
+    return tmp_path, "go", make_zip({"go.exe": b"MZ"})
 
 
 def test_fetch_verifies_a_pinned_hash_and_unpacks(tmp_path: Path) -> None:

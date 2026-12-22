@@ -13,8 +13,6 @@ if ($PSVersionTable.PSVersion.Major -ne 7) { throw "Expected PowerShell 7, got $
 
 git --version
 if ($LASTEXITCODE -ne 0) { throw 'git --version failed' }
-micro -version
-if ($LASTEXITCODE -ne 0) { throw 'micro -version failed' }
 
 Get-Module -ListAvailable Pester, PSScriptAnalyzer, Microsoft.PowerShell.PlatyPS, PSReadLine, Microsoft.PowerShell.PSResourceGet |
     Sort-Object Name, Version -Descending | Format-Table Name, Version -AutoSize | Out-String | Write-Output

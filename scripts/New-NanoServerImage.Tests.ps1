@@ -337,13 +337,6 @@ Describe 'New-NanoServerImage existing image patterns' {
             Archive = 'MinGit-%MINGIT_BUILD%-64-bit.zip'
         }
         @{
-            Label = 'micro editor for Go'
-            Image = 'go'
-            Name = 'micro-go'
-            Url = 'https://github.com/micro-editor/micro/releases/download/v%MICROEDITOR_VERSION%/micro-%MICROEDITOR_VERSION%-win64.zip'
-            Archive = 'micro-%MICROEDITOR_VERSION%-win64.zip'
-        }
-        @{
             Label = 'llvm-mingw for Go'
             Image = 'go'
             Name = 'llvm-mingw'

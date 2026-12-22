@@ -14,7 +14,6 @@ GITHUB = "https://api.github.com/repos"
 RESPONSES: dict[str, bytes] = {
     f"{GITHUB}/ip7z/7zip/releases/latest": json.dumps({"tag_name": "26.06"}).encode(),
     f"{GITHUB}/kothar-hq/windows-runner-fleet/releases/latest": json.dumps({"tag_name": "v0.4.0"}).encode(),
-    f"{GITHUB}/micro-editor/micro/releases/latest": json.dumps({"tag_name": "v2.0.15"}).encode(),
     "https://www.farmanager.com/download.php": (
         b'<h2>Stable builds</h2><a href="files/Far30b6699.x64.20260614.7z">x64</a>'
         b'<h2>Nightly builds</h2><a href="files/Far30b6751.x64.20261110.7z">x64</a>'
@@ -62,7 +61,7 @@ def test_every_dockerfile_pin_has_a_source(pin: cv.Pin) -> None:
     ("name", "current", "expected"),
     [
         ("SEVENZIP_VERSION", "26.05", ("26.06", "outdated")),
-        ("MICROEDITOR_VERSION", "2.0.15", ("2.0.15", "current")),
+        ("MINGIT_VERSION", "2.57.0.1", ("2.57.0.1", "current")),
         ("FAR_VERSION", "3.0.6698", ("3.0.6699", "outdated")),
         ("MINGIT_VERSION", "2.56.0.4", ("2.57.0.1", "outdated")),
         ("MYSQL_VERSION", "8.4.11", ("8.4.13", "outdated")),
@@ -111,7 +110,7 @@ def test_each_upstream_is_fetched_once() -> None:
         calls.append(url)
         return fake_fetch(url, headers)
 
-    pins = [cv.Pin(f"{n}/Dockerfile", "MICROEDITOR_VERSION", "2.0.15") for n in "abc"]
+    pins = [cv.Pin(f"{n}/Dockerfile", "MINGIT_VERSION", "2.57.0.1") for n in "abc"]
     cv.check(pins, counting)
     assert len(calls) == 1
 
@@ -162,11 +161,11 @@ def test_find_pins_skips_comments_copies_and_ignored_names(tmp_path: Path) -> No
         tmp_path,
         "nano-server/nano-server-x",
         "ARG WINDOWS_VERSION=2025\n# OLD_VERSION=1\nARG GO_VERSION=1.27.3\nENV GO_VERSION=${GO_VERSION} \\\n"
-        '    MICROEDITOR_VERSION="2.0.15" \\\n    GO_VERSION=9\n',
+        '    MINGIT_VERSION="2.57.0.1" \\\n    GO_VERSION=9\n',
     )
     assert cv.find_pins(tmp_path) == [
         cv.Pin("nano-server/nano-server-x/Dockerfile", "GO_VERSION", "1.27.3"),
-        cv.Pin("nano-server/nano-server-x/Dockerfile", "MICROEDITOR_VERSION", "2.0.15"),
+        cv.Pin("nano-server/nano-server-x/Dockerfile", "MINGIT_VERSION", "2.57.0.1"),
     ]
 
 
@@ -192,7 +191,7 @@ def test_the_real_installer_is_checked() -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    write_dockerfile(tmp_path, "nano-server/nano-server-a", "ENV MICROEDITOR_VERSION=2.0.15 SEVENZIP_VERSION=26.05\n")
+    write_dockerfile(tmp_path, "nano-server/nano-server-a", "ENV MINGIT_VERSION=2.57.0.1 SEVENZIP_VERSION=26.05\n")
     return tmp_path
 
 
@@ -208,7 +207,7 @@ def test_main_outdated_json_only(repo: Path, capsys: pytest.CaptureFixture[str])
 
 
 def test_main_only_and_an_empty_result(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert cv.main(["--only", "MICROEDITOR_VERSION", "--outdated"], fake_fetch, repo) == 0
+    assert cv.main(["--only", "MINGIT_VERSION", "--outdated"], fake_fetch, repo) == 0
     assert capsys.readouterr().out.strip() == "Every pin is current."
 
 

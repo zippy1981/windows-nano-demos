@@ -19,7 +19,7 @@ Each row is `Dockerfile | pin | current | latest | status | note`:
 
 - **current / outdated:** the pin is compared on as many numeric parts as both have, so a `MINGIT_VERSION=2.56.0` pin matches the `2.56.0.4` release.
 - **Series pins:** `PHP_VERSION` and `MYSQL_VERSION` report the newest release in the pinned series. PHP's note names the Visual Studio toolset for `PHP_VS_VERSION`, and says when a newer series exists.
-- **Notes:** they name the derived values to update with the pin, such as `MICROEDITOR_PATH`, `MINGIT_TAG`, or `FAR_BUILD` and `FAR_DATE`.
+- **Notes:** they name the derived values to update with the pin, such as `MINGIT_TAG`, or `FAR_BUILD` and `FAR_DATE`.
 - **error:** the lookup failed. The script exits 1, and the note has the reason.
 - **no source:** a pin the script doesn't know. Add it to `SOURCES` in `scripts/check_versions.py`. `tests/test_check_versions.py` fails until you do.
 

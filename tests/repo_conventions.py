@@ -24,10 +24,7 @@ DEFAULT_WINDOWS_VERSION = "2025"
 # ADR 0008 exceptions: images whose workflow overrides the shared matrix with `windows-versions`, and exactly the
 # versions they build. Every entry needs a reason in the image README.
 # None today: MySQL builds ltsc2019 again since its smoke test waits for the server properly (issue #44).
-WINDOWS_VERSION_EXCEPTIONS: dict[str, list[str]] = {
-    # ADR 0014: the artifact cache only runs on the ltsc2025 runner host
-    "nano-server/nano-server-artifact-cache": ["2025"],
-}
+WINDOWS_VERSION_EXCEPTIONS: dict[str, list[str]] = {}
 # ADR 0017: Nano Server images build on zippy1981/nanoserver-base (-pwshlts, PowerShell's LTS line, when they run
 # PowerShell: 7.7 can't start a nested pwsh on Nano Server, PowerShell/PowerShell#28635), and Server Core
 # images on Microsoft's Server Core. The named group is the base's family, which picks the image's directory (ADR 0012).

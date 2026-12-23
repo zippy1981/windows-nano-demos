@@ -12,12 +12,12 @@ You own how images get built, tested, and published. `workflow-author` writes in
 ## What you own
 
 - `.github/workflows/`: triggers, schedules, matrices, job structure, concurrency, and publishing.
-- `nano-server/nano-server-gh-runner/`: the runner image (`Dockerfile`, `start.ps1`, `run-runner.ps1`, `build.cmd`) and how runner containers are registered, recreated, and updated.
+- The runner image and the artifact cache are built in [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images) (`images/gh-runner/`, `images/artifact-cache/`), not here. This repository's fleet pulls them from Docker Hub; how the fleet registers, recreates and updates its runners is in `ci/runner-fleet/`.
 - Secrets usage: which jobs may read `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, and runner registration tokens.
 
 ## Facts about the current system
 
-- Image jobs run on `[self-hosted, windows, docker]`: nanoserver containers with PowerShell 7, busybox-backed MinGit, and the docker CLI talking to the host daemon through the `\\.\pipe\docker_engine` named pipe. Pipe mounts need process isolation, so a runner container's Windows version must be compatible with the host's (see `nano-server/nano-server-gh-runner/README.md`). Image builds and smoke tests the runner starts use the host daemon's default isolation.
+- Image jobs run on `[self-hosted, windows, docker]`: nanoserver containers with PowerShell 7, busybox-backed MinGit, and the docker CLI talking to the host daemon through the `\\.\pipe\docker_engine` named pipe. Pipe mounts need process isolation, so a runner container's Windows version must be compatible with the host's (see the runner image's README in kothar-hq/windows-runner-fleet-images). Image builds and smoke tests the runner starts use the host daemon's default isolation.
 - There are no workspace bind mounts into `docker run`, because the path is inside the runner container, not on the host. Builds use `docker build <folder>`, which sends the context over the pipe.
 - Access to the docker daemon is effectively admin on the host. That is why every self-hosted job carries the fork guard and why `pull_request_target` is banned.
 - All images build for ltsc2019, ltsc2022, and ltsc2025 with `fail-fast: false`.

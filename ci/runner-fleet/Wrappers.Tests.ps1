@@ -64,7 +64,7 @@ Describe 'fleet.psd1' {
         $script:repo.NetworkName | Should -Be 'windows-nano-ci'
         $script:repo.Subnet | Should -Be '172.31.250.0/24'
         $script:repo.CacheEnabled | Should -BeTrue
-        $script:repo.CacheImage | Should -Be 'windows-nano-artifact-cache:2025'
+        $script:repo.CacheImage | Should -Be 'docker.io/zippy1981/windows-nano-artifact-cache:2025'
         $script:repo.CacheIp | Should -Be '172.31.250.10'
         $script:repo.CacheRoot | Should -Be 'C:\ProgramData\windows-nano-demos\artifact-cache'
         $script:repo.DockerPipe | Should -Be '\\.\pipe\docker_engine'
@@ -75,8 +75,7 @@ Describe 'fleet.psd1' {
         $script:repo.RepoRunnerNamePrefixes['windows-nano-baseimages'] | Should -Be 'HOST-base'
     }
 
-    It 'finds the cache''s build context relative to the file' {
-        $script:repo.CacheBuildContext | Should -Be ([IO.Path]::GetFullPath((Join-Path $script:fleetDir '../../nano-server/nano-server-artifact-cache')))
-        Test-Path $script:repo.CacheBuildContext | Should -BeTrue
+    It 'pulls the cache from Docker Hub: no build context is left in fleet.psd1' {
+        $script:repo.CacheBuildContext | Should -BeNullOrEmpty
     }
 }

@@ -8,13 +8,11 @@ on:
     branches: [main]
     paths:
       - 'ci/runner-fleet/**'
-      - 'nano-server/nano-server-artifact-cache/**'
       - '.github/workflows/compose.yml'
   pull_request:
     branches: [main]
     paths:
       - 'ci/runner-fleet/**'
-      - 'nano-server/nano-server-artifact-cache/**'
       - '.github/workflows/compose.yml'
   workflow_dispatch:
 
@@ -76,11 +74,17 @@ jobs:
           & $compose version
           "COMPOSE_EXE=$compose" >> $env:GITHUB_ENV
 
+      # The artifact cache is published from kothar-hq/windows-runner-fleet-images, so it's pulled here, not built
+      - name: Pull the artifact cache
+        run: |
+          docker pull --quiet docker.io/zippy1981/windows-nano-artifact-cache:2025
+          if ($LASTEXITCODE) { throw "pulling the artifact cache failed: $LASTEXITCODE" }
+
       # The attempt number keeps a re-run's project apart from the attempt before it
       - name: Test the Compose files
         env:
           PROJECT: ci-compose-${{ github.run_id }}-${{ github.run_attempt }}
-        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT
+        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT -CacheImage docker.io/zippy1981/windows-nano-artifact-cache:2025
 
       # A cancelled job never reaches the script's own cleanup, and its network would keep the fixed subnet, failing
       # every later run with HNS 0x1392. always() runs this step on cancellation too.

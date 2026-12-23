@@ -49,7 +49,7 @@ Anything but `started` is a failure. Test ltsc2019 and ltsc2022, not just ltsc20
 
 The smoke test can't show that runners register and take jobs. When asked to test that, for example several runners in one container:
 
-- Start the container with `nano-server/nano-server-gh-runner/run-runner.ps1`, using a unique name prefix and **only** a throwaway label such as `-Labels multi-test`, so normal CI jobs can't land on it.
+- Start the container with `images/gh-runner/run-runner.ps1` from [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images), using a unique name prefix and **only** a throwaway label such as `-Labels multi-test`, so normal CI jobs can't land on it.
 - Run the jobs from a throwaway branch whose workflow is `on: push` and `runs-on: [self-hosted, multi-test]`, with a matrix wide enough to occupy each runner, and a `Start-Sleep` so the jobs overlap.
 - Never print the job's environment into the log: the repository is public. To see it, write it to a file inside the container (`set > C:\stepenv.txt`) and read only the values you need with `docker exec`.
 - Afterwards, remove the container, delete the runner registrations (`gh api -X DELETE repos/<repo>/actions/runners/<id>`), and delete the branch.

@@ -1,4 +1,4 @@
-"""Image builds download through the artifact cache (nano-server/nano-server-artifact-cache/README.md).
+"""Image builds download through the artifact cache (kothar-hq/windows-runner-fleet-images, images/artifact-cache).
 
 A Dockerfile opts in by declaring ARG CACHE_IP. On the runner fleet, build-windows-image.yml then builds it on the cache's
 network with CACHE_IP set. The Dockerfile writes a .curlrc under CURL_HOME that trusts the cache's root CA and resolves
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from repo_conventions import REPO_ROOT, WORKFLOWS_DIR, dockerfile_lines, image_context, image_dirs
 
-CADDYFILE = REPO_ROOT / "nano-server" / "nano-server-artifact-cache" / "Caddyfile"
+HOSTS_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "artifact-cache-hosts.txt"
 BUILD_WORKFLOW = WORKFLOWS_DIR / "build-windows-image.yml"
 
 CACHE_ARG = re.compile(r"^ARG\s+CACHE_IP\b")
@@ -27,7 +27,11 @@ DOWNLOAD = re.compile(r"^RUN\b.*\bcurl(?:\.exe)?\s+-", re.IGNORECASE)
 
 def cache_hosts() -> set[str]:
     """The HTTPS sites the cache serves, from its Caddyfile."""
-    return set(re.findall(r"^([a-z0-9-]+(?:\.[a-z0-9-]+)+) \{$", CADDYFILE.read_text(encoding="utf-8"), re.MULTILINE))
+    return {
+        line.strip()
+        for line in HOSTS_FIXTURE.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
 
 
 def stages(lines: list[str]) -> list[list[str]]:

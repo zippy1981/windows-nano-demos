@@ -119,7 +119,7 @@ jobs:
             $hostArgs += "--isolation=$env:BUILD_ISOLATION"
             "Building with $env:BUILD_ISOLATION isolation (WINDOWS_BUILD_ISOLATION)" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
           }
-          # The artifact cache (nano-server/nano-server-artifact-cache): the runner fleet gives every runner the cache's
+          # The artifact cache (kothar-hq/windows-runner-fleet-images): the runner fleet gives every runner the cache's
           # address and network. A Dockerfile that declares ARG CACHE_IP builds on that network and downloads through the
           # cache. When the cache doesn't answer, the build downloads directly instead of failing.
           if ($env:ARTIFACT_CACHE_IP -and $env:ARTIFACT_CACHE_NETWORK -and (Select-String -Path Dockerfile -Pattern '^\s*ARG\s+CACHE_IP\b' -Quiet)) {

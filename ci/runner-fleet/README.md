@@ -1,6 +1,6 @@
 # Runner fleet
 
-The five self-hosted GitHub Actions runners and the [artifact cache](../../nano-server/nano-server-artifact-cache/README.md), as one Docker Compose project on their own nat network ([ADR 0015](../../docs/adr/0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [plan](../../plans/runner-fleet-compose.md)).
+The five self-hosted GitHub Actions runners and the [artifact cache](https://github.com/kothar-hq/windows-runner-fleet-images/tree/main/images/artifact-cache), as one Docker Compose project on their own nat network ([ADR 0015](../../docs/adr/0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [plan](../../plans/runner-fleet-compose.md)).
 
 The logic is in the `RunnerFleet` PowerShell module, which lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet) (MIT) and which anyone can use for their own Windows runners: its README is the getting-started guide and has the configuration schema ([ADR 0023](../../docs/adr/0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md)). This repository runs a pinned release of it. [`Install-RunnerFleet.ps1`](Install-RunnerFleet.ps1) holds the version and the SHA-256 of the release zip, downloads it to a file, checks the hash (deleting a download that differs), unpacks it under `%LOCALAPPDATA%\RunnerFleet\<version>` and returns the module's path. It reuses a verified install, and `-Force` installs again. The module runs as administrator with the Docker pipe, so a pinned hash matters more than convenience.
 
@@ -54,7 +54,7 @@ The compose files (`compose.yaml` for the cache and `runner1` … `runner5` on n
 
 The host's C: drive filled up twice on 2026-12-10, and builds and runners failed with "not enough space" and HNS errors. Two checks now guard against it ([ADR 0021](../../docs/adr/0021-runners-check-free-disk-space-before-every-job.md)). Neither ever prunes or deletes anything.
 
-- **Before every job.** The runner image's job-started hook (`nano-server/nano-server-gh-runner/job-started.ps1`) fails the job before its first step when the host has less than `FLEET_MIN_FREE_GB` free (default 20). The annotation says how much is free:
+- **Before every job.** The runner image's job-started hook (`images/gh-runner/job-started.ps1` in [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images)) fails the job before its first step when the host has less than `FLEET_MIN_FREE_GB` free (default 20). The annotation says how much is free:
 
   ```text
   Error: Only 10.6 GB is free on the runner host's Docker data-root drive, below the minimum of 20 GB (FLEET_MIN_FREE_GB). ...
@@ -85,13 +85,13 @@ When it is low, free space by removing your own leftovers with `scripts/Remove-D
 | Subnet | `172.31.250.0/24`, gateway `.1` | `FLEET_SUBNET`, `FLEET_GATEWAY` |
 | Cache | `172.31.250.10`, alias `artifact-cache` | `CACHE_IP` |
 
-The cache's address is fixed, so it survives restarts. On the default `nat` network, a restarted container gets a new IP. Runners get `ARTIFACT_CACHE_IP` and `ARTIFACT_CACHE_NETWORK` in their environment, which jobs inherit. `build-windows-image.yml` uses them to build every Dockerfile that declares `ARG CACHE_IP` on the cache's network, so its downloads go through the cache ([how](../../nano-server/nano-server-artifact-cache/README.md#how-ci-builds-use-it)).
+The cache's address is fixed, so it survives restarts. On the default `nat` network, a restarted container gets a new IP. Runners get `ARTIFACT_CACHE_IP` and `ARTIFACT_CACHE_NETWORK` in their environment, which jobs inherit. `build-windows-image.yml` uses them to build every Dockerfile that declares `ARG CACHE_IP` on the cache's network, so its downloads go through the cache ([how](https://github.com/kothar-hq/windows-runner-fleet-images/tree/main/images/artifact-cache)).
 
 The CI test uses `172.31.251.0/24` and a `ci-compose-<run id>` project, so it never touches the fleet. Make sure neither subnet overlaps a VPN or Hyper-V switch on the host.
 
 ## Runners
 
-- The image is `docker.io/zippy1981/windows-nano-gh-runner:2022`, the one the image refresh publishes from `main` (`Runner.Image` in `fleet.psd1`, `-RunnerImage` to change for one run). Pull it before starting or updating the fleet: `Start-RunnerFleet.ps1` doesn't pull, and refuses to start without the image. Process isolation and the docker pipe are as before.
+- The image is `docker.io/zippy1981/windows-nano-gh-runner:2022`, the one [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images) publishes from `main` (`Runner.Image` in `fleet.psd1`, `-RunnerImage` to change for one run). Pull it before starting or updating the fleet: `Start-RunnerFleet.ps1` doesn't pull, and refuses to start without the image. Process isolation and the docker pipe are as before.
 - Registration names stay `<COMPUTERNAME>-nano` and `-nano2` … `-nano5`. The runners register with `--replace`, so GitHub keeps the same five.
 - Compose names the containers `windows-nano-ci-runner1-1` and so on, so they never clash with the old `DEARING-HP-Z-nano*` containers.
 - Each runner starts only after the cache is healthy. A runner that is recreated, for example after an image change, registers again with the token `Start-RunnerFleet.ps1` supplies. Run that script, not raw `compose up`.
@@ -167,13 +167,7 @@ After a restart, the old runners' sessions block the new ones for a minute or tw
 
 The steps below are for the original cut-over from hand-started runners.
 
-1. **Have the images.** `windows-nano-gh-runner:2022` is already on the host. Build the cache:
-
-   ```cmd
-   nano-server\nano-server-artifact-cache\build.cmd
-   ```
-
-   That tags `windows-nano-artifact-cache:2025`. Once Docker Hub has it, `docker pull zippy1981/windows-nano-artifact-cache:2025` and `-CacheImage` work too.
+1. **Have the images.** Both are published from kothar-hq/windows-runner-fleet-images, so pull them: `docker pull docker.io/zippy1981/windows-nano-gh-runner:2022` and `docker pull docker.io/zippy1981/windows-nano-artifact-cache:2025`.
 2. **Check what will stop:**
 
    ```pwsh
@@ -199,11 +193,11 @@ The steps below are for the original cut-over from hand-started runners.
 
 ### Rollback
 
-Stop the fleet, and register the old containers again:
+Stop the fleet, and register the old containers again (`run-runner.ps1` is in [kothar-hq/windows-runner-fleet-images](https://github.com/kothar-hq/windows-runner-fleet-images), `images/gh-runner/`):
 
 ```pwsh
 & (./ci/runner-fleet/Install-Compose.ps1) -p windows-nano-ci down
-1..5 | ForEach-Object { $n = if ($_ -eq 1) { "$env:COMPUTERNAME-nano" } else { "$env:COMPUTERNAME-nano$_" }; ./nano-server/nano-server-gh-runner/run-runner.ps1 -Name $n -Image windows-nano-gh-runner:2022 }
+1..5 | ForEach-Object { $n = if ($_ -eq 1) { "$env:COMPUTERNAME-nano" } else { "$env:COMPUTERNAME-nano$_" }; ./images/gh-runner/run-runner.ps1 -Name $n -Image windows-nano-gh-runner:2022 }
 ```
 
 A plain `docker start` of the old containers isn't enough. The fleet's `--replace` registration invalidated their credentials.

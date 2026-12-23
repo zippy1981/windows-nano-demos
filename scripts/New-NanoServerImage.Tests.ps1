@@ -379,27 +379,6 @@ Describe 'New-NanoServerImage existing image patterns' {
             Archive = 'mysql-%MYSQL_VERSION%-winx64.zip'
         }
         @{
-            Label = 'Docker CLI'
-            Image = 'gh-runner'
-            Name = 'docker-cli'
-            Url = 'https://download.docker.com/win/static/stable/x86_64/docker-%DOCKER_VERSION%.zip'
-            Archive = 'docker-%DOCKER_VERSION%.zip'
-        }
-        @{
-            Label = 'GitHub Actions runner'
-            Image = 'gh-runner'
-            Name = 'actions-runner'
-            Url = 'https://github.com/actions/runner/releases/download/v%RUNNER_VERSION%/actions-runner-win-x64-%RUNNER_VERSION%.zip'
-            Archive = 'actions-runner-win-x64-%RUNNER_VERSION%.zip'
-        }
-        @{
-            Label = 'busybox MinGit for the runner'
-            Image = 'gh-runner'
-            Name = 'mingit-busybox'
-            Url = 'https://github.com/git-for-windows/git/releases/download/%MINGIT_TAG%/MinGit-%MINGIT_VERSION%-busybox-64-bit.zip'
-            Archive = 'MinGit-%MINGIT_VERSION%-busybox-64-bit.zip'
-        }
-        @{
             Label = 'FAR'
             Image = 'server-core-far'
             Dockerfile = 'server-core/server-core-far/Dockerfile'

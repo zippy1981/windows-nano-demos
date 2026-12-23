@@ -47,7 +47,7 @@ Each option with why it was not chosen.
 ## Rules
 
 - One decision per ADR. Write it so a reader who wasn't there understands it.
-- Ground the context in the repo: cite real paths such as `.github/workflows/gh-runner-container.yml`.
+- Ground the context in the repo: cite real paths such as `.github/workflows/compose.yml`.
 - Never rewrite the decision of an Accepted ADR. To change it, write a new ADR and set the old one's status to `Superseded by [NNNN](...)`. Only the status line of an old ADR may change.
 - A decision that documents something already built is `Accepted`. A decision for planned work is `Proposed` until the work lands.
 

@@ -28,13 +28,12 @@
         Subnet  = '172.31.250.0/24'
         Gateway = '172.31.250.1'
     }
+    # The cache image is published from kothar-hq/windows-runner-fleet-images (ADR 0023's images); it is pulled, not built here.
     Cache       = @{
-        Enabled      = $true
-        Image        = 'windows-nano-artifact-cache:2025'
-        Ip           = '172.31.250.10'
-        Root         = 'C:\ProgramData\windows-nano-demos\artifact-cache'
-        # Relative to this file. Test-FleetCompose builds the cache image from it.
-        BuildContext = '../../nano-server/nano-server-artifact-cache'
+        Enabled = $true
+        Image   = 'docker.io/zippy1981/windows-nano-artifact-cache:2025'
+        Ip      = '172.31.250.10'
+        Root    = 'C:\ProgramData\windows-nano-demos\artifact-cache'
     }
     Disk        = @{
         MinFreeGB = 20

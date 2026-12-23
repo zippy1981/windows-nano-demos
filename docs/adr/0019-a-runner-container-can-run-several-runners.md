@@ -1,7 +1,8 @@
 # 0019. A runner container can run several runners
 
-- Status: Proposed
+- Status: Superseded
 - Date: 2026-11-11
+- Superseded by: [0024](0024-the-runner-image-and-the-artifact-cache-are-built-in-windows-runner-fleet-images.md), as to where the image is built
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0015](0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [0022](0022-the-runner-fleet-module-is-configured-per-owner.md), [`nano-server-gh-runner/`](../../nano-server/nano-server-gh-runner/README.md)
 
 ## Context

@@ -17,13 +17,14 @@ These records explain why this repo is built the way it is. Each one covers a si
 | 0011 | [Repository conventions are enforced by tests in CI](0011-repository-conventions-are-enforced-by-tests-in-ci.md) | Accepted | 2026-11-04 |
 | 0012 | [Images live in a directory for their base image](0012-images-live-in-a-directory-for-their-base-image.md) | Accepted | 2026-11-05 |
 | 0013 | [The Go image has a cgo variant using llvm-mingw](0013-the-go-image-has-a-cgo-variant-using-llvm-mingw.md) | Proposed | 2026-11-05 |
-| 0014 | [Artifact cache with Caddy on ltsc2025](0014-artifact-cache-with-caddy-on-ltsc2025.md) | Proposed | 2026-11-06 |
+| 0014 | [Artifact cache with Caddy on ltsc2025](0014-artifact-cache-with-caddy-on-ltsc2025.md) | Superseded | 2026-11-06 |
 | 0015 | [The runner fleet and the artifact cache run under Docker Compose](0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md) | Proposed | 2026-11-06 |
 | 0017 | [Nano Server images build on zippy1981/nanoserver-base](0017-nano-server-images-build-on-zippy1981-nanoserver-base.md) | Proposed | 2026-11-09 |
 | 0018 | [Publishing nanoserver-base dispatches the image refresh](0018-nanoserver-base-publishes-dispatch-the-image-refresh.md) | Proposed | 2026-11-10 |
-| 0019 | [A runner container can run several runners](0019-a-runner-container-can-run-several-runners.md) | Proposed | 2026-11-11 |
+| 0019 | [A runner container can run several runners](0019-a-runner-container-can-run-several-runners.md) | Superseded | 2026-11-11 |
 | 0020 | [Build isolation is a setting of the runner host](0020-build-isolation-is-a-setting-of-the-runner-host.md) | Proposed | 2026-11-11 |
 | 0021 | [Runners check free disk space before every job](0021-runners-check-free-disk-space-before-every-job.md) | Proposed | 2026-12-10 |
 | 0022 | [The runner fleet module is configured per owner](0022-the-runner-fleet-module-is-configured-per-owner.md) | Proposed | 2026-12-10 |
 | 0023 | [The runner fleet module lives in kothar-hq/windows-runner-fleet and is consumed as a pinned release](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md) | Proposed | 2026-12-11 |
+| 0024 | [The runner image and the artifact cache are built in kothar-hq/windows-runner-fleet-images](0024-the-runner-image-and-the-artifact-cache-are-built-in-windows-runner-fleet-images.md) | Accepted | 2026-12-23 |
 | 0025 | [Scan the source, the binaries and the images](0025-scan-source-binaries-and-images.md) | Proposed | 2026-12-11 |

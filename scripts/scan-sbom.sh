@@ -130,12 +130,22 @@ echo "${summary}"
 [[ -n ${GITHUB_STEP_SUMMARY:-} ]] && echo "${summary}" >>"${GITHUB_STEP_SUMMARY}"
 
 [[ ${threshold} -ge 0 ]] || exit 0
+# One line per package and version, not per advisory: the worst advisory names the fix, and the summary lists the rest.
 blocking=$(jq -r --argjson t "${threshold}" '
     def level: {"negligible": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}[ascii_downcase] // -1;
+    def rank: {"critical": 0, "high": 1, "medium": 2, "low": 3, "negligible": 4}[ascii_downcase] // 5;
     [.matches[] | select(.vulnerability.fix.state == "fixed" and (.vulnerability.severity | level) >= $t)
-     | "\(.artifact.name) \(.artifact.version): \(.vulnerability.id) (\(.vulnerability.severity), fixed in \(.vulnerability.fix.versions | join(", ")))"]
-    | unique[]' "${report}")
+     | {pkg: .artifact.name, version: .artifact.version, id: .vulnerability.id,
+        severity: (.vulnerability.severity | ascii_downcase), fixed: (.vulnerability.fix.versions | join(", "))}]
+    | unique_by([.pkg, .version, .id])
+    | group_by([.pkg, .version])
+    | map(sort_by(.severity | rank) as $m
+        | ($m | group_by(.severity | rank) | map("\(length) \(.[0].severity)") | join(", ")) as $mix
+        | "\($m[0].pkg) \($m[0].version): \($m | length) \(if ($m | length) == 1 then "advisory" else "advisories" end) with a fix (\($mix)). Worst: \($m[0].id), fixed in \($m[0].fixed)")
+    | .[]' "${report}")
 if [[ -n ${blocking} ]]; then
+    packages=$(wc -l <<<"${blocking}" | tr -d ' ')
+    echo "::error title=Vulnerabilities with fixes (${title})${anchor_file:+,file=${anchor_file},line=${anchor_line}}::${packages} package(s) at ${fail_on} or worse have a fixed version; the job summary lists every advisory"
     while IFS= read -r line; do
         echo "::error title=Vulnerability with a fix (${title})${anchor_file:+,file=${anchor_file},line=${anchor_line}}::${line}"
     done <<<"${blocking}"

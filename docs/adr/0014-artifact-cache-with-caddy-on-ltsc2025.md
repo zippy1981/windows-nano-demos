@@ -1,7 +1,8 @@
 # 0014. Artifact cache with Caddy on ltsc2025
 
-- Status: Proposed
+- Status: Superseded
 - Date: 2026-11-06
+- Superseded by: [0024](0024-the-runner-image-and-the-artifact-cache-are-built-in-windows-runner-fleet-images.md), as to where the image is built
 - Related: [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md), [0012](0012-images-live-in-a-directory-for-their-base-image.md), issue #24
 
 ## Context

@@ -43,7 +43,9 @@ param(
     [string]$WorkDir = (Join-Path $env:TEMP 'zip-extraction'),
     [string[]]$Versions = @('2019', '2022', '2025'),
     [string[]]$Only = @(),
-    [string[]]$Tools = @('shipped-tar', 'libarchive-tar', '7za', 'pwsh-lts', 'pwsh-latest', 'ps5-host')
+    [string[]]$Tools = @('shipped-tar', 'libarchive-tar', '7za', 'pwsh-lts', 'pwsh-latest', 'ps5-host'),
+    # The 64-bit Info-ZIP unzip.exe for the infozip-unzip extractor. Checked against its pinned SHA-256 before use.
+    [string]$InfoZipExe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -250,6 +252,22 @@ function Get-StaticBsdtar {
     $exe
 }
 
+function Get-InfoZipExe {
+    <#
+    The Info-ZIP unzip.exe the infozip-unzip extractor copies into containers. It's the x64 UnZip 6.00 build from
+    unpins/unzip v6.0-2 (a third-party build of Info-ZIP's source), so its SHA-256 is checked before use.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+        throw 'infozip-unzip needs -InfoZipExe <path to the unzip.exe from unpins/unzip v6.0-2>'
+    }
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+    if ($hash -ne '140A716E54BB05F4324CE3C38BAE283BC0285EFCE20BE9CA00E5407784A7E0E8') {
+        throw "$Path has SHA-256 $hash, not the pinned UnZip 6.00 build"
+    }
+    $Path
+}
+
 function Invoke-ContainerExtraction {
     <# Runs one extractor in a fresh container: copy in the zip and the run script, start it, copy the output out, remove it. #>
     param(
@@ -324,6 +342,10 @@ function Get-ToolCommand {
         'pwsh-lts' {
             [pscustomobject]@{ Image = "zippy1981/nanoserver-base:ltsc$Version-pwshlts"; Kind = 'ps'; Line = $null; Extra = $false }
         }
+        'infozip-unzip' {
+            # Info-ZIP's unzip, copied into a plain Microsoft nanoserver container. -o overwrites and -q keeps the output short.
+            [pscustomobject]@{ Image = "mcr.microsoft.com/windows/nanoserver:ltsc$Version-amd64"; Kind = 'cmd'; Version = 'C:\unzip.exe -v'; Line = 'C:\unzip.exe -q -o C:\in.zip -d C:\out'; Extra = $true }
+        }
         { $_ -match '^bsdtar-(\d+\.\d+\.\d+)$' } {
             # A libarchive release's static bsdtar.exe, copied into a plain Microsoft nanoserver container.
             [pscustomobject]@{ Image = "mcr.microsoft.com/windows/nanoserver:ltsc$Version-amd64"; Kind = 'cmd'; Version = 'C:\bsdtar.exe --version'; Line = 'C:\bsdtar.exe -xf C:\in.zip -C C:\out'; Extra = $true }
@@ -348,7 +370,8 @@ function Invoke-ZipExtractionRun {
         [Parameter(Mandatory)][string]$WorkDir,
         [Parameter(Mandatory)][string[]]$Versions,
         [string[]]$Only = @(),
-        [Parameter(Mandatory)][string[]]$Tools
+        [Parameter(Mandatory)][string[]]$Tools,
+        [string]$InfoZipExe = ''
     )
     $seven = Get-SevenZipExe -WorkDir $WorkDir
     $psScriptPath = Join-Path $WorkDir 'run.ps1'
@@ -385,8 +408,9 @@ function Invoke-ZipExtractionRun {
                         $cmdScriptPath = Join-Path $runDir 'run-cmd.cmd'
                         $cmdText = $CmdRunScriptTemplate.Replace('<VERSION>', $spec.Version).Replace('<TOOL>', $spec.Line)
                         [IO.File]::WriteAllText($cmdScriptPath, $cmdText)
-                        $extraPath = if ($tool -match '^bsdtar-(.+)$') { Get-StaticBsdtar -Version $Matches[1] -WorkDir $WorkDir } elseif ($spec.Extra) { $seven } else { '' }
-                        $run = Invoke-ContainerExtraction -Name $containerName -Image $spec.Image -ZipPath $download.Path -RunDir $runDir -Command 'cmd /c C:\run-cmd.cmd' -RunScriptPath $cmdScriptPath -RunScriptTarget 'C:\run-cmd.cmd' -ExtraCopy $extraPath -ExtraTarget ($(if ($tool -match '^bsdtar-') { 'C:\bsdtar.exe' } else { 'C:\7za.exe' }))
+                        $extraPath = if ($tool -match '^bsdtar-(.+)$') { Get-StaticBsdtar -Version $Matches[1] -WorkDir $WorkDir } elseif ($tool -eq 'infozip-unzip') { Get-InfoZipExe -Path $InfoZipExe } elseif ($spec.Extra) { $seven } else { '' }
+                        $extraTarget = if ($tool -match '^bsdtar-') { 'C:\bsdtar.exe' } elseif ($tool -eq 'infozip-unzip') { 'C:\unzip.exe' } else { 'C:\7za.exe' }
+                        $run = Invoke-ContainerExtraction -Name $containerName -Image $spec.Image -ZipPath $download.Path -RunDir $runDir -Command 'cmd /c C:\run-cmd.cmd' -RunScriptPath $cmdScriptPath -RunScriptTarget 'C:\run-cmd.cmd' -ExtraCopy $extraPath -ExtraTarget $extraTarget
                     } else {
                         $run = Invoke-ContainerExtraction -Name $containerName -Image $spec.Image -ZipPath $download.Path -RunDir $runDir -Command 'pwsh -NoProfile -NonInteractive -File C:\run.ps1' -RunScriptPath $psScriptPath -RunScriptTarget 'C:\run.ps1'
                     }
@@ -440,7 +464,7 @@ function Write-Summary {
 if ($MyInvocation.InvocationName -ne '.') {
     $config = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json
     $null = New-Item -ItemType Directory -Force -Path $WorkDir
-    $results = Invoke-ZipExtractionRun -Config $config -WorkDir $WorkDir -Versions $Versions -Only $Only -Tools $Tools
+    $results = Invoke-ZipExtractionRun -Config $config -WorkDir $WorkDir -Versions $Versions -Only $Only -Tools $Tools -InfoZipExe $InfoZipExe
     $resultsPath = Join-Path $WorkDir 'results.json'
     [IO.File]::WriteAllText($resultsPath, (ConvertTo-Json -InputObject @($results) -Depth 6))
     Write-Summary -Results $results -Path (Join-Path $WorkDir 'summary.md')

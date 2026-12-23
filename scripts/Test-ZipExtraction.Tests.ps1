@@ -161,3 +161,22 @@ Describe 'Get-ToolVersion' {
         Get-ToolVersion -Log '' | Should -Be ''
     }
 }
+
+Describe 'infozip-unzip' {
+    It 'runs unzip.exe from a plain nanoserver image, quietly, overwriting into the output folder' {
+        $spec = Get-ToolCommand -Tool 'infozip-unzip' -Version '2022'
+        $spec.Image | Should -Be 'mcr.microsoft.com/windows/nanoserver:ltsc2022-amd64'
+        $spec.Line | Should -Be 'C:\unzip.exe -q -o C:\in.zip -d C:\out'
+        $spec.Extra | Should -BeTrue
+    }
+
+    It 'refuses to run without a unzip.exe path' {
+        { Get-InfoZipExe -Path '' } | Should -Throw '*needs -InfoZipExe*'
+    }
+
+    It 'refuses a unzip.exe whose SHA-256 is not the pinned UnZip 6.00 build' {
+        $fake = Join-Path $TestDrive 'unzip.exe'
+        [IO.File]::WriteAllBytes($fake, [byte[]](1, 2, 3))
+        { Get-InfoZipExe -Path $fake } | Should -Throw '*not the pinned UnZip 6.00 build*'
+    }
+}

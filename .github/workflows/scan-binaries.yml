@@ -7,8 +7,9 @@
 # be seen to work before it blocks. On main, on the weekly run and by hand, a vulnerability with a fix, high or critical,
 # fails the tool's check. The weekly run catches advisories published after a pin was set.
 #
-# Covered: go, php, node and pandoc. The other pinned tools (MySQL, Caddy and its plugins, MinGit, 7-Zip, Helix, nano,
-# llvm-mingw, Rust, OpenSSH, Far, the PowerShell modules, the Docker CLI and the Actions runner) are follow-ups. See the
+# Covered: go, php, node, pandoc, mysql, mingit, llvm-mingw, helix and openssh. Not yet: 7-Zip, nano and Far (their archives
+# need a 7z unpacker, and nano's uses Deflate64), Caddy and its plugins (built from source), Rust and rustup (an .exe and a
+# tar.gz), the PowerShell modules (.nupkg files with no executables) and the Actions runner (moving to another repo). See the
 # issue linked from ADR 0025. The Go image also builds older Go lines in its matrix; only the Dockerfile's default is scanned.
 #
 # No path filters, so a green check means the scan ran. GitHub-hosted runners only: the scanners run as Linux containers.

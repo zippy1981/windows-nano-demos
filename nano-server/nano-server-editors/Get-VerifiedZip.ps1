@@ -2,10 +2,10 @@
 .SYNOPSIS
 Downloads a zip, checks its SHA-256, unpacks it, and checks that the executables in it really are executables.
 .DESCRIPTION
-Runs in the Dockerfile's PowerShell 7 download stage. It unpacks with 7-Zip (7za.exe), because the nano zip uses
-Deflate64: PowerShell's Expand-Archive can't decompress it, and tar.exe silently extracts it as zero bytes
+Runs in the Dockerfile's PowerShell 7 download stage. It unpacks with the base's tar.exe (bsdtar 3.8.12): the nano zip
+uses Deflate64, which PowerShell's Expand-Archive can't decompress, and older bsdtar builds extract as zero bytes
 (plans/console-editors.md). Each -Executable must start with the "MZ" header after extraction, so an editor that
-"is installed" but can't start fails the build.
+"is installed" but can't start, or was extracted as zeros, fails the build.
 .PARAMETER Url
 The zip to download.
 .PARAMETER Sha256
@@ -14,8 +14,6 @@ The zip's expected SHA-256, as pinned in the Dockerfile.
 The folder to unpack into. It is created.
 .PARAMETER Executable
 Paths, relative to -Destination, of the executables to check.
-.PARAMETER SevenZip
-The 7za.exe to unpack with. The Dockerfile installs it to C:\7z\x64\7za.exe.
 .EXAMPLE
 ./Get-VerifiedZip.ps1 -Url https://example.com/tool.zip -Sha256 0123... -Destination C:\editors\tool -Executable tool.exe
 #>
@@ -24,8 +22,7 @@ param(
     [Parameter(Mandatory)][string]$Url,
     [Parameter(Mandatory)][string]$Sha256,
     [Parameter(Mandatory)][string]$Destination,
-    [string[]]$Executable = @(),
-    [string]$SevenZip = 'C:\7z\x64\7za.exe'
+    [string[]]$Executable = @()
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -36,8 +33,9 @@ try {
     if ($LASTEXITCODE) { throw "downloading $Url failed: $LASTEXITCODE" }
     $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
     if ($actual -ne $Sha256) { throw "$Url has SHA-256 $actual, expected $Sha256" }
-    & $SevenZip x $zip "-o$Destination" -y | Out-Null
-    if ($LASTEXITCODE) { throw "7-Zip couldn't unpack $Url (exit $LASTEXITCODE)" }
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    tar.exe -xf $zip -C $Destination
+    if ($LASTEXITCODE) { throw "tar.exe couldn't unpack $Url (exit $LASTEXITCODE)" }
 }
 finally {
     Remove-Item -Path $zip -ErrorAction SilentlyContinue

@@ -21,8 +21,9 @@ CACHE_ARG = re.compile(r"^ARG\s+CACHE_IP\b")
 RESOLVE_LOOP = re.compile(r"for %h in \(([^)]*)\) do @echo resolve")
 HTTPS_HOST = re.compile(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 CLEANUP = re.compile(r'^RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"$')
-# A RUN that calls curl with options, which is how every Dockerfile here downloads. Not CURL_HOME or curl-cache.
-DOWNLOAD = re.compile(r"^RUN\b.*\bcurl(?:\.exe)?\s+-", re.IGNORECASE)
+# A RUN that calls curl with options, or the download helper that calls curl for the editors image (its curl runs with
+# the same CURL_HOME). Not CURL_HOME or curl-cache.
+DOWNLOAD = re.compile(r"^RUN\b.*(?:\bcurl(?:\.exe)?\s+-|Get-VerifiedZip\.ps1)", re.IGNORECASE)
 
 
 def cache_hosts() -> set[str]:

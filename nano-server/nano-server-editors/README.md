@@ -28,10 +28,10 @@ set WINDOWS_VERSION=2022 && build.cmd
 
 Builds use `--memory 4g`, because the default 1 GB Hyper-V limit can hang a build.
 
-The Dockerfile downloads nano and Helix in a Server Core stage with `Get-VerifiedZip.ps1`:
+The Dockerfile downloads nano and Helix in a throwaway stage on the PowerShell nanoserver base, with `Get-VerifiedZip.ps1`:
 
 - It checks each zip's pinned SHA-256.
-- It unpacks with 7-Zip, because the nano zip uses Deflate64. Windows PowerShell's `Expand-Archive` can't decompress that, and `tar.exe` silently writes it as zero bytes.
+- It unpacks with the base image's `tar.exe` (bsdtar 3.8.12). The nano zip uses Deflate64, which Windows PowerShell's `Expand-Archive` can't decompress. Older `tar.exe` builds wrote it as zero bytes, which the `MZ` check catches.
 - It checks that each executable starts with the `MZ` header.
 
 The final Nano Server stage copies each editor into its own layer under `C:\Program Files\<editor>`.

@@ -108,6 +108,38 @@ function Get-Crc32 {
     '{0:X8}' -f [uint32]($crc -bxor [uint32]::MaxValue)
 }
 
+function Invoke-SevenZipList {
+    <# Runs 7za and returns its stdout as lines plus the exit code. Reads the bytes as UTF-8 itself: PowerShell decodes a
+    native command's output with the console code page, and with no console (a hidden or scheduled process) that is OEM 437,
+    which turns non-ASCII names in the archive (go's fixedbugs test files, for one) into other characters. #>
+    param(
+        [Parameter(Mandatory)][string]$SevenZip,
+        [Parameter(Mandatory)][string[]]$Arguments
+    )
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($SevenZip)
+    # A batch file (the tests' stand-in for 7za) can only be started through cmd.exe.
+    if ([IO.Path]::GetExtension($SevenZip) -in '.cmd', '.bat') {
+        $startInfo.FileName = 'cmd.exe'
+        $startInfo.ArgumentList.Add('/d')
+        $startInfo.ArgumentList.Add('/c')
+        $startInfo.ArgumentList.Add($SevenZip)
+    }
+    foreach ($argument in $Arguments) { $startInfo.ArgumentList.Add($argument) }
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $startInfo.UseShellExecute = $false
+    $process = [Diagnostics.Process]::Start($startInfo)
+    $errorText = $process.StandardError.ReadToEndAsync()
+    $text = $process.StandardOutput.ReadToEnd()
+    $null = $errorText.Result
+    $process.WaitForExit()
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Lines    = @($text -split "`r?`n" | ForEach-Object { $_.TrimEnd() })
+    }
+}
+
 function Get-ReferenceEntry {
     <# Parses `7za l -slt` output into the files of one archive. Directories are left out. #>
     param(
@@ -116,8 +148,9 @@ function Get-ReferenceEntry {
     )
     # -sccUTF-8 keeps names with characters outside the console code page. Without it 7-Zip prints them as '_', so
     # two go zip entries read differently from what every extractor writes (the "wrong-output" runs before this fix).
-    $lines = @(& $SevenZip l -slt -sccUTF-8 $ZipPath 2>&1 | ForEach-Object { "$_".TrimEnd() })
-    if ($LASTEXITCODE) { throw "7za could not list $ZipPath (exit $LASTEXITCODE)" }
+    $listing = Invoke-SevenZipList -SevenZip $SevenZip -Arguments @('l', '-slt', '-sccUTF-8', $ZipPath)
+    if ($listing.ExitCode) { throw "7za could not list $ZipPath (exit $($listing.ExitCode))" }
+    $lines = $listing.Lines
     $entries = [System.Collections.Generic.List[object]]::new()
     $block = @{}
     foreach ($line in $lines + '') {

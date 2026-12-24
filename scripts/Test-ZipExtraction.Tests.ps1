@@ -215,6 +215,23 @@ Describe 'Get-ReferenceEntry keeps fields after blank-valued lines' {
     }
 }
 
+Describe 'Get-ReferenceEntry decodes 7-Zip output as UTF-8' {
+    It 'reads a name with a non-ASCII letter as written, whatever the console code page' {
+        # `type` writes the file's bytes to stdout unchanged, so this fake prints a UTF-8 listing as 7-Zip would.
+        $listingFile = Join-Path $TestDrive 'listing-utf8.txt'
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        $thorn = [char]0x00DE
+        $text = "Path = go\test\$($thorn)foo.go`r`nFolder = -`r`nSize = 3`r`nCRC = ABCDEF01`r`n`r`n"
+        [IO.File]::WriteAllText($listingFile, $text, $utf8)
+        $fake = Join-Path $TestDrive 'fake7za-utf8.cmd'
+        [IO.File]::WriteAllText($fake, "@echo off`r`ntype `"$listingFile`"`r`n", [Text.UTF8Encoding]::new($false))
+        $entries = @(Get-ReferenceEntry -SevenZip $fake -ZipPath 'fixture.zip')
+        $entries.Count | Should -Be 1
+        $entries[0].Path | Should -BeExactly "go/test/$([char]0x00FE)foo.go"
+        $entries[0].Crc | Should -Be 'ABCDEF01'
+    }
+}
+
 Describe 'Get-Crc32 and all-zero files' {
     It 'computes the standard CRC-32 check value' {
         $file = Join-Path $TestDrive 'check.txt'

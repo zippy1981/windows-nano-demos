@@ -82,24 +82,87 @@ function Get-ExitHex {
     '0x{0:X8}' -f [uint32]($ExitCode -band 4294967295)
 }
 
+function Get-Crc32 {
+    <# CRC-32 (zip's checksum) of one file, as the 8-digit hex 7-Zip prints. Used only to tell a real all-zero file from a zero-filled one. #>
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not $script:Crc32Table) {
+        $script:Crc32Table = [uint32[]]::new(256)
+        for ($n = 0; $n -lt 256; $n++) {
+            [uint32]$c = $n
+            for ($k = 0; $k -lt 8; $k++) {
+                if ($c -band 1) { $c = [uint32](3988292384 -bxor ($c -shr 1)) } else { $c = [uint32]($c -shr 1) }
+            }
+            $script:Crc32Table[$n] = $c
+        }
+    }
+    [uint32]$crc = [uint32]::MaxValue
+    $buffer = [byte[]]::new(65536)
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            for ($i = 0; $i -lt $read; $i++) {
+                $crc = [uint32]($script:Crc32Table[[int](($crc -bxor $buffer[$i]) -band 0xFF)] -bxor ($crc -shr 8))
+            }
+        }
+    } finally { $stream.Dispose() }
+    '{0:X8}' -f [uint32]($crc -bxor [uint32]::MaxValue)
+}
+
+function Invoke-SevenZipList {
+    <# Runs 7za and returns its stdout as lines plus the exit code. Reads the bytes as UTF-8 itself: PowerShell decodes a
+    native command's output with the console code page, and with no console (a hidden or scheduled process) that is OEM 437,
+    which turns non-ASCII names in the archive (go's fixedbugs test files, for one) into other characters. #>
+    param(
+        [Parameter(Mandatory)][string]$SevenZip,
+        [Parameter(Mandatory)][string[]]$Arguments
+    )
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($SevenZip)
+    # A batch file (the tests' stand-in for 7za) can only be started through cmd.exe.
+    if ([IO.Path]::GetExtension($SevenZip) -in '.cmd', '.bat') {
+        $startInfo.FileName = 'cmd.exe'
+        $startInfo.ArgumentList.Add('/d')
+        $startInfo.ArgumentList.Add('/c')
+        $startInfo.ArgumentList.Add($SevenZip)
+    }
+    foreach ($argument in $Arguments) { $startInfo.ArgumentList.Add($argument) }
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $startInfo.UseShellExecute = $false
+    $process = [Diagnostics.Process]::Start($startInfo)
+    $errorText = $process.StandardError.ReadToEndAsync()
+    $text = $process.StandardOutput.ReadToEnd()
+    $null = $errorText.Result
+    $process.WaitForExit()
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Lines    = @($text -split "`r?`n" | ForEach-Object { $_.TrimEnd() })
+    }
+}
+
 function Get-ReferenceEntry {
     <# Parses `7za l -slt` output into the files of one archive. Directories are left out. #>
     param(
         [Parameter(Mandatory)][string]$SevenZip,
         [Parameter(Mandatory)][string]$ZipPath
     )
-    $lines = @(& $SevenZip l -slt $ZipPath 2>&1 | ForEach-Object { "$_".TrimEnd() })
-    if ($LASTEXITCODE) { throw "7za could not list $ZipPath (exit $LASTEXITCODE)" }
+    # -sccUTF-8 keeps names with characters outside the console code page. Without it 7-Zip prints them as '_', so
+    # two go zip entries read differently from what every extractor writes (the "wrong-output" runs before this fix).
+    $listing = Invoke-SevenZipList -SevenZip $SevenZip -Arguments @('l', '-slt', '-sccUTF-8', $ZipPath)
+    if ($listing.ExitCode) { throw "7za could not list $ZipPath (exit $($listing.ExitCode))" }
+    $lines = $listing.Lines
     $entries = [System.Collections.Generic.List[object]]::new()
     $block = @{}
     foreach ($line in $lines + '') {
-        if ($line -match '^(\w+) = (.*)$') {
+        # Keys can hold spaces ("Packed Size") and values can be empty ("Created = "); a line that fails to match ends the block.
+        if ($line -match '^(\w[\w ]*?) =\s?(.*)$') {
             $block[$matches[1]] = $matches[2]
         } elseif ($block.Count) {
             if ($block.ContainsKey('Path') -and $block['Folder'] -eq '-') {
                 $entries.Add([pscustomobject]@{
                         Path = ($block['Path'] -replace '\\', '/').ToLowerInvariant()
                         Size = [long]$block['Size']
+                        Crc  = "$($block['CRC'])".ToUpperInvariant()
                     })
             }
             $block = @{}
@@ -114,23 +177,29 @@ function Compare-Extraction {
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Expected,
         [Parameter(Mandatory)][string]$OutDir
     )
+    $want = @{}
+    $wantCrc = @{}
+    foreach ($entry in $Expected) { $want[$entry.Path] = $entry.Size; $wantCrc[$entry.Path] = $entry.Crc }
     $actual = @{}
     $zeroFilled = 0
     if (Test-Path -LiteralPath $OutDir) {
         Get-ChildItem -LiteralPath $OutDir -Recurse -File | ForEach-Object {
-            $rel = [IO.Path]::GetRelativePath($OutDir, $_.FullName) -replace '\\', '/'
-            $actual[$rel.ToLowerInvariant()] = $_.Length
-            # bsdtar on the base image writes zero-filled files of the right size (windows-nano-baseimages#7), so the size check alone misses them.
+            $rel = ([IO.Path]::GetRelativePath($OutDir, $_.FullName) -replace '\\', '/').ToLowerInvariant()
+            $actual[$rel] = $_.Length
+            # bsdtar on the base image writes zero-filled files of the right size (windows-nano-baseimages#7), so the size
+            # check alone misses them. A file whose start is all zeros is only flagged when its CRC-32 isn't the listed one:
+            # Go's test data holds real all-zero files.
             if ($_.Length -gt 0) {
                 $head = [byte[]]::new([Math]::Min(4096, $_.Length))
                 $stream = [IO.File]::OpenRead($_.FullName)
                 try { $null = $stream.Read($head, 0, $head.Length) } finally { $stream.Dispose() }
-                if (-not ($head | Where-Object { $_ -ne 0 } | Select-Object -First 1)) { $zeroFilled++ }
+                if (-not ($head | Where-Object { $_ -ne 0 } | Select-Object -First 1)) {
+                    $listed = $wantCrc[$rel]
+                    if (-not $listed -or (Get-Crc32 -Path $_.FullName) -ne $listed) { $zeroFilled++ }
+                }
             }
         }
     }
-    $want = @{}
-    foreach ($entry in $Expected) { $want[$entry.Path] = $entry.Size }
     $missing = 0
     $sizeMismatch = 0
     foreach ($path in $want.Keys) {

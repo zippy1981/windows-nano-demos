@@ -96,6 +96,46 @@ TOOLS: dict[str, Tool] = {
             cpe="cpe:2.3:a:pandoc:pandoc:{version}:*:*:*:*:*:*:*",
             sha256_pin="PANDOC_SHA256",
         ),
+        Tool(
+            "mysql",
+            "nano-server/nano-server-mysql/Dockerfile",
+            "MYSQL_VERSION",
+            "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-{version}-winx64.zip",
+            "mysql.zip",
+            cpe="cpe:2.3:a:oracle:mysql:{version}:*:*:*:*:*:*:*",
+        ),
+        Tool(
+            "mingit",
+            "nano-server/nano-server-go/Dockerfile",
+            "MINGIT_VERSION",
+            "https://github.com/git-for-windows/git/releases/download/v{MINGIT_RELEASE}/MinGit-{MINGIT_BUILD}-64-bit.zip",
+            "mingit.zip",
+            cpe="cpe:2.3:a:git-scm:git:{version}:*:*:*:*:*:*:*",
+        ),
+        Tool(
+            "llvm-mingw",
+            "nano-server/nano-server-go/Dockerfile",
+            "LLVM_MINGW_VERSION",
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/{version}/llvm-mingw-{version}-ucrt-x86_64.zip",
+            "llvm-mingw.zip",
+        ),
+        Tool(
+            "helix",
+            "nano-server/nano-server-editors/Dockerfile",
+            "HELIX_VERSION",
+            "https://github.com/helix-editor/helix/releases/download/{version}/helix-{version}-x86_64-windows.zip",
+            "helix.zip",
+            sha256_pin="HELIX_SHA256",
+        ),
+        Tool(
+            "openssh",
+            "nano-server/nano-server-ssh/Dockerfile",
+            "OPENSSH_VERSION",
+            "https://github.com/PowerShell/Win32-OpenSSH/releases/download/{version_full}/OpenSSH-Win64.zip",
+            "openssh.zip",
+            # 10.4.0.0p1-Preview: the release tag keeps "-Preview"; the scanned version drops it
+            version_split="-",
+        ),
     )
 }
 

@@ -107,8 +107,17 @@ Describe 'Get-ReferenceEntry' {
             'echo Folder = -'
             'echo Size = 5'
             'echo.'
+            # Records its arguments, so the test can check the UTF-8 switch is passed.
+            'echo %* > "%~dp0args.txt"'
         ) -join "`r`n"
         [IO.File]::WriteAllText($script:fakeSevenZip, $listing + "`r`n")
+    }
+
+    It 'asks 7-Zip for UTF-8 output, so names with characters outside the console code page match the extractors' {
+        $null = Get-ReferenceEntry -SevenZip $script:fakeSevenZip -ZipPath 'fixture.zip'
+        $recorded = Get-Content -Raw -LiteralPath (Join-Path $TestDrive 'args.txt')
+        $recorded | Should -Match '-sccUTF-8'
+        $recorded | Should -Match 'fixture.zip'
     }
 
     It 'returns the files only, with forward slashes, lower case and sizes' {
@@ -178,5 +187,55 @@ Describe 'infozip-unzip' {
         $fake = Join-Path $TestDrive 'unzip.exe'
         [IO.File]::WriteAllBytes($fake, [byte[]](1, 2, 3))
         { Get-InfoZipExe -Path $fake } | Should -Throw '*not the pinned UnZip 6.00 build*'
+    }
+}
+
+Describe 'Get-ReferenceEntry keeps fields after blank-valued lines' {
+    It 'reads the CRC of a file whose listing has empty and multi-word keys before it' {
+        $fake = Join-Path $TestDrive 'fake7za-crc.cmd'
+        $listing = @(
+            '@echo off'
+            'echo Path = fixture.zip'
+            'echo.'
+            'echo Path = data.in'
+            'echo Folder = -'
+            'echo Size = 65535'
+            'echo Packed Size = 79'
+            'echo Created = '
+            'echo Accessed = '
+            'echo CRC = 953675C7'
+            'echo Method = Deflate'
+            'echo.'
+        ) -join "`r`n"
+        [IO.File]::WriteAllText($fake, $listing + "`r`n")
+        $entries = @(Get-ReferenceEntry -SevenZip $fake -ZipPath 'fixture.zip')
+        $entries.Count | Should -Be 1
+        $entries[0].Crc | Should -Be '953675C7'
+        $entries[0].Size | Should -Be 65535
+    }
+}
+
+Describe 'Get-Crc32 and all-zero files' {
+    It 'computes the standard CRC-32 check value' {
+        $file = Join-Path $TestDrive 'check.txt'
+        [IO.File]::WriteAllBytes($file, [Text.Encoding]::ASCII.GetBytes('123456789'))
+        Get-Crc32 -Path $file | Should -Be 'CBF43926'
+    }
+
+    It 'does not flag a real all-zero file whose listed CRC matches its bytes' {
+        $dir = Join-Path $TestDrive 'real-zeros'
+        $null = New-Item -ItemType Directory -Force -Path $dir
+        $file = Join-Path $dir 'huffman-null-max.in'
+        [IO.File]::WriteAllBytes($file, [byte[]]::new(10000))
+        $expected = @([pscustomobject]@{ Path = 'huffman-null-max.in'; Size = 10000; Crc = (Get-Crc32 -Path $file) })
+        (Compare-Extraction -Expected $expected -OutDir $dir).ZeroFilled | Should -Be 0
+    }
+
+    It 'still flags a zero-filled file whose listed CRC is the real content' {
+        $dir = Join-Path $TestDrive 'bad-zeros'
+        $null = New-Item -ItemType Directory -Force -Path $dir
+        [IO.File]::WriteAllBytes((Join-Path $dir 'x.txt'), [byte[]]::new(10))
+        $expected = @([pscustomobject]@{ Path = 'x.txt'; Size = 10; Crc = 'CBF43926' })
+        (Compare-Extraction -Expected $expected -OutDir $dir).ZeroFilled | Should -Be 1
     }
 }

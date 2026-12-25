@@ -1,0 +1,17 @@
+#!/bin/bash
+# LibreOffice's solenv/gcc-wrappers for Linux: runs clang-cl with gcc-style options
+a=(-nologo -EHsc -MD -Gy -O2); l=(); link=1
+while [ $# -gt 0 ]; do case "$1" in
+ -o) shift; case "$1" in *.obj|*.o) a+=("-Fo$1") ;; *.exe) a+=("-Fe$1") ;; *.dll) l+=(-dll "-out:$1") ;; *) a+=("-Fe$1.exe") ;; esac ;;
+ -g|-ggdb*) a+=(-Z7) ;;
+ -L*) l+=("-LIBPATH:${1#-L}") ;;
+ -link) ;;
+ -l*) l+=("${1#-l}.lib") ;;
+ [-/]def:*) l+=("$1") ;;
+ -fvisibility*|-fPIC|-Wl,*|-Zi|-FS) ;;
+ -c) a+=(-c); link= ;;
+ -Werror) a+=(-WX) ;;
+ --wrapper-*) ;;
+ *) a+=("$1") ;; esac; shift; done
+[ -n "$link" ] && a+=(-link "${l[@]}")
+exec /shims/clang-cl "${a[@]}"

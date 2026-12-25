@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/msvc/bin/x64/mt "$@"

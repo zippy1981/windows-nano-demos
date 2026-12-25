@@ -1,0 +1,10 @@
+#!/bin/bash
+# lld-link. The SDK's import libraries have lower-case names here, so names without a folder are lower-cased,
+# including those in response files. "link -lib" is the librarian.
+shopt -s nocasematch; args=(); tmp=; islib=
+for a; do case "$a" in
+ [-/]lib) islib=1; continue ;;
+ @*) t=$(mktemp); tmp="$tmp $t"; perl -pe 's{(?<![^\s"])([\w.-]+\.lib)(?![^\s"])}{lc $1}gie' "${a#@}" > "$t"; a=@$t ;;
+ */*) ;;
+ *.lib) a=${a,,} ;; esac; args+=("$a"); done
+if [ -n "$islib" ]; then llvm-lib-19 "${args[@]}"; else lld-link-19 /winsysroot:/opt/msvc "${args[@]}" /shims/rt128.lib; fi; rc=$?; [ -n "$tmp" ] && rm -f $tmp; exit $rc

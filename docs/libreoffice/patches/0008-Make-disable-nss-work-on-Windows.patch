@@ -1,0 +1,43 @@
+From fb4816f016d35b92c6c4eea8bdfab4b64fa43d59 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:26 -0500
+Subject: [PATCH 08/27] Make --disable-nss work on Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ RepositoryExternal.mk | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/RepositoryExternal.mk b/RepositoryExternal.mk
+index 978f2050c76..4440b22c3f4 100644
+--- a/RepositoryExternal.mk
++++ b/RepositoryExternal.mk
+@@ -3636,6 +3636,16 @@ endif # USING_X11
+ gb_ExternalProject__use_nss3:=
+ 
+ 
++ifeq ($(ENABLE_NSS),)
++
++gb_ExternalProject__use_nss3:=
++gb_LinkTarget__use_nss3:=
++gb_LinkTarget__use_nssutil3:=
++gb_LinkTarget__use_plc4:=
++gb_LinkTarget__use_ssl3:=
++
++else # ENABLE_NSS
++
+ ifneq ($(SYSTEM_NSS),)
+ 
+ define gb_LinkTarget__use_nss3
+@@ -3756,6 +3766,8 @@ endef
+ 
+ endif # SYSTEM_NSS
+ 
++endif # ENABLE_NSS
++
+ ifeq ($(ENABLE_BREAKPAD),TRUE)
+ 
+ define gb_LinkTarget__use_breakpad
+-- 
+2.53.0
+

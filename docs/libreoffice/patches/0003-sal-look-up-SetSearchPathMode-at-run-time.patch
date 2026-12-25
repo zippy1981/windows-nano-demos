@@ -1,0 +1,40 @@
+From 907a04663d4ea11d38870cdc490b666f8cff85be Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:23 -0500
+Subject: [PATCH 03/27] sal: look up SetSearchPathMode at run time
+
+Windows Nano Server's kernel32.dll doesn't export it, so importing it
+keeps sal3.dll, and with it everything else, from loading there. Partly
+reverts 515d2579d305 ("Replace legacy dynamically-loaded functions with
+statically linked ones").
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ sal/osl/w32/salinit.cxx | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/sal/osl/w32/salinit.cxx b/sal/osl/w32/salinit.cxx
+index c0b91712726..989ca5fcbb7 100644
+--- a/sal/osl/w32/salinit.cxx
++++ b/sal/osl/w32/salinit.cxx
+@@ -41,7 +41,16 @@ void sal_detail_initialize(int argc, char ** argv)
+     SetProcessDEPPolicy(PROCESS_DEP_ENABLE);
+ #endif
+     SetDllDirectoryW(L""); // remove the current directory from the default DLL search order
+-    SetSearchPathMode(BASE_SEARCH_PATH_ENABLE_SAFE_SEARCHMODE | BASE_SEARCH_PATH_PERMANENT);
++    // Not a load-time import, because Windows Nano Server's kernel32.dll doesn't export it, which would
++    // keep this library from loading there at all:
++    if (HMODULE hKernel32 = GetModuleHandleW(L"kernel32.dll"))
++    {
++        if (auto const pSetSearchPathMode = reinterpret_cast<decltype(&SetSearchPathMode)>(
++                GetProcAddress(hKernel32, "SetSearchPathMode")))
++        {
++            pSetSearchPathMode(BASE_SEARCH_PATH_ENABLE_SAFE_SEARCHMODE | BASE_SEARCH_PATH_PERMANENT);
++        }
++    }
+ 
+     WSADATA wsaData;
+     int     error;
+-- 
+2.53.0
+

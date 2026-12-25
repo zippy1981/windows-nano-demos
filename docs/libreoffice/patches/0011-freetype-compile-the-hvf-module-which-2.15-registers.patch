@@ -1,0 +1,26 @@
+From b931743a589ae22f15b81e754af9c0e5ad3b50aa Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:27 -0500
+Subject: [PATCH 11/27] freetype: compile the hvf module, which 2.15 registers
+ by default
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/freetype/StaticLibrary_freetype.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/external/freetype/StaticLibrary_freetype.mk b/external/freetype/StaticLibrary_freetype.mk
+index 11880f0a111..56fe32c17c8 100644
+--- a/external/freetype/StaticLibrary_freetype.mk
++++ b/external/freetype/StaticLibrary_freetype.mk
+@@ -57,6 +57,7 @@ $(eval $(call gb_StaticLibrary_add_generated_cobjects,freetype,\
+ 		src/cid/type1cid \
+ 		src/dlg/dlg \
+ 		src/gzip/ftgzip \
++		src/hvf/hvf \
+ 		src/lzw/ftlzw \
+ 		src/pcf/pcf \
+ 		src/pfr/pfr \
+-- 
+2.53.0
+

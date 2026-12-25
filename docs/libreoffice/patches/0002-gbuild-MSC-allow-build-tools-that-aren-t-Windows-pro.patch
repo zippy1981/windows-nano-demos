@@ -1,0 +1,75 @@
+From 7d5d059f3a8746fb8171b3ee51c6741fc1eeadf5 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:22 -0500
+Subject: [PATCH 02/27] gbuild: MSC: allow build tools that aren't Windows
+ programs
+
+When cross-compiling from another OS, the tools that run during the
+build have no .exe extension and find their libraries through
+LD_LIBRARY_PATH, as com_GCC_defs.mk already handles.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ solenv/gbuild/platform/com_MSC_class.mk | 6 +++---
+ solenv/gbuild/platform/com_MSC_defs.mk  | 9 +++++++++
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/solenv/gbuild/platform/com_MSC_class.mk b/solenv/gbuild/platform/com_MSC_class.mk
+index 6e3a6da1a57..b850a1b5ad2 100644
+--- a/solenv/gbuild/platform/com_MSC_class.mk
++++ b/solenv/gbuild/platform/com_MSC_class.mk
+@@ -356,7 +356,7 @@ gb_Library_get_rpath :=
+ 
+ gb_Library_SYSPRE := i
+ gb_Library_PLAINEXT := .lib
+-gb_Library_PLAINEXT_FOR_BUILD := .lib
++gb_Library_PLAINEXT_FOR_BUILD := $(if $(filter-out WNT,$(OS_FOR_BUILD)),.so,.lib)
+ 
+ gb_Library_LAYER := \
+ 	$(foreach lib,$(gb_Library_OOOLIBS),$(lib):OOO) \
+@@ -490,7 +490,7 @@ endef
+ # Executable class
+ 
+ gb_Executable_EXT := .exe
+-gb_Executable_EXT_for_build := .exe
++gb_Executable_EXT_for_build := $(if $(filter-out WNT,$(OS_FOR_BUILD)),,.exe)
+ gb_Executable_TARGETTYPEFLAGS := $(gb_Windows_PE_TARGETTYPEFLAGS)
+ 
+ gb_Executable_get_rpath :=
+@@ -601,7 +601,7 @@ $(eval $(call gb_Helper_make_dep_targets,\
+ ))
+ 
+ ifeq ($(gb_FULLDEPS),$(true))
+-gb_WinResTarget__command_target := $(gb_Executable_BINDIR_FOR_BUILD)/makedepend.exe
++gb_WinResTarget__command_target := $(gb_Executable_BINDIR_FOR_BUILD)/makedepend$(gb_Executable_EXT_for_build)
+ define gb_WinResTarget__command_dep
+ $(call gb_Output_announce,RC:$(2),$(true),DEP,1)
+ 	$(call gb_Trace_StartRange,RC:$(2),DEP)
+diff --git a/solenv/gbuild/platform/com_MSC_defs.mk b/solenv/gbuild/platform/com_MSC_defs.mk
+index da6e8614365..a061c6de9ad 100644
+--- a/solenv/gbuild/platform/com_MSC_defs.mk
++++ b/solenv/gbuild/platform/com_MSC_defs.mk
+@@ -326,11 +326,20 @@ endif
+ 
+ # Helper class
+ 
++ifneq ($(filter-out WNT,$(OS_FOR_BUILD)),)
++# The tools to run were built for the (non-Windows) build platform
++gb_Helper_set_ld_path := LD_LIBRARY_PATH=$${LD_LIBRARY_PATH:+$$LD_LIBRARY_PATH:}"$(INSTDIR_FOR_BUILD)/$(LIBO_LIB_FOLDER_FOR_BUILD)"
++
++define gb_Helper_prepend_ld_path
++LD_LIBRARY_PATH="$(INSTDIR_FOR_BUILD)/$(LIBO_LIB_FOLDER_FOR_BUILD):$(1)"
++endef
++else
+ gb_Helper_set_ld_path := $(call gb_Helper_cyg_path,PATH="$(INSTDIR_FOR_BUILD)/$(LIBO_URE_LIB_FOLDER):$(INSTDIR_FOR_BUILD)/$(LIBO_BIN_FOLDER):$$PATH")
+ 
+ define gb_Helper_prepend_ld_path
+ PATH="$(call gb_Helper_cyg_path,$(INSTDIR_FOR_BUILD)/$(LIBO_URE_LIB_FOLDER):$(INSTDIR_FOR_BUILD)/$(LIBO_BIN_FOLDER):$(1):$$PATH")
+ endef
++endif
+ 
+ # $(1): one directory pathname to append to the ld path
+ define gb_Helper_extend_ld_path
+-- 
+2.53.0
+

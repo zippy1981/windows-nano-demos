@@ -1,0 +1,38 @@
+From 3f7b1e840aa1f24ce97654fd9bd4b4f2fc9ad81f Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:25 -0500
+Subject: [PATCH 06/27] pixman: compile the SSSE3 code for that instruction set
+ with clang-cl
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/cairo/StaticLibrary_pixman.mk | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/external/cairo/StaticLibrary_pixman.mk b/external/cairo/StaticLibrary_pixman.mk
+index 0503cd704fb..a2eddd909f5 100644
+--- a/external/cairo/StaticLibrary_pixman.mk
++++ b/external/cairo/StaticLibrary_pixman.mk
+@@ -70,7 +70,6 @@ $(eval $(call gb_StaticLibrary_add_generated_cobjects,pixman,\
+ 		pixman-solid-fill \
+ 		$(if $(filter-out AARCH64,$(CPUNAME)), \
+ 			pixman-sse2 \
+-			pixman-ssse3 \
+ 		) \
+ 		pixman-timer \
+ 		pixman-trap \
+@@ -80,4 +79,11 @@ $(eval $(call gb_StaticLibrary_add_generated_cobjects,pixman,\
+ 	) \
+ ))
+ 
++ifneq ($(CPUNAME),AARCH64)
++$(eval $(call gb_StaticLibrary_add_generated_cobjects,pixman,\
++	UnpackedTarball/pixman/pixman/pixman-ssse3 \
++	,$(gb_LinkTarget_CFLAGS) $(if $(COM_IS_CLANG),-mssse3) \
++))
++endif
++
+ # vim: set noet sw=4 ts=4:
+-- 
+2.53.0
+

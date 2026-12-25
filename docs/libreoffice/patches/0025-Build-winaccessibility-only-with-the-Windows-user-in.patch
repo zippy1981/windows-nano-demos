@@ -1,0 +1,42 @@
+From 2447ceebaed4ef5234641fbe487d2f6e19cc2f62 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:34 -0500
+Subject: [PATCH 25/27] Build winaccessibility only with the Windows user
+ interface
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ Repository.mk            | 2 +-
+ RepositoryModule_host.mk | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/Repository.mk b/Repository.mk
+index 3b45fadd514..8c0870b44bd 100644
+--- a/Repository.mk
++++ b/Repository.mk
+@@ -664,7 +664,7 @@ $(eval $(call gb_Helper_register_plugins_for_install,PRIVATELIBS_URE,ure, \
+ 
+ ifneq ($(ENABLE_WASM_STRIP_ACCESSIBILITY),TRUE)
+ $(eval $(call gb_Helper_register_libraries_for_install,PLAINLIBS_OOO,ooo, \
+-	$(if $(filter WNT,$(OS)), \
++	$(if $(ENABLE_WIN), \
+ 		winaccessibility \
+ 	) \
+ ))
+diff --git a/RepositoryModule_host.mk b/RepositoryModule_host.mk
+index 8070c761236..e055305cd0b 100644
+--- a/RepositoryModule_host.mk
++++ b/RepositoryModule_host.mk
+@@ -41,7 +41,8 @@ $(eval $(call gb_Module_add_moduledirs,libreoffice,\
+ ))
+ endif
+ 
+-ifneq ($(ENABLE_WASM_STRIP_ACCESSIBILITY),TRUE)
++# Serves the Windows user interface only
++ifneq ($(if $(filter TRUE,$(ENABLE_WASM_STRIP_ACCESSIBILITY)),,$(ENABLE_WIN)),)
+ $(eval $(call gb_Module_add_moduledirs,libreoffice,\
+ 	winaccessibility \
+ ))
+-- 
+2.53.0
+

@@ -1,0 +1,29 @@
+From f8124dd4f95e68d6297e59a6d2ab0edbdb4a7ba4 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:23 -0500
+Subject: [PATCH 04/27] gbuild: MSC: find ICU's libraries when its tools run on
+ another OS
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ solenv/gbuild/platform/com_MSC_class.mk | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/solenv/gbuild/platform/com_MSC_class.mk b/solenv/gbuild/platform/com_MSC_class.mk
+index b850a1b5ad2..ecebf436996 100644
+--- a/solenv/gbuild/platform/com_MSC_class.mk
++++ b/solenv/gbuild/platform/com_MSC_class.mk
+@@ -736,6 +736,10 @@ gb_Python_HOME := $(INSTDIR_FOR_BUILD)/program/python-core-$(PYTHON_VERSION)
+ gb_Python_PRECOMMAND := PATH="$(shell cygpath -u $(INSTDIR_FOR_BUILD)/program):$(shell cygpath.exe -uS)" PYTHONHOME="$(gb_Python_HOME)" PYTHONPATH="$${PYPATH:+$$PYPATH;}$(gb_Python_HOME)/lib;$(gb_Python_HOME)/lib/lib-dynload:$(INSTDIR_FOR_BUILD)/program"
+ gb_Python_INSTALLED_EXECUTABLE := $(INSTROOT_FOR_BUILD)/$(LIBO_BIN_FOLDER)/python.exe
+ 
++ifneq ($(filter-out WNT,$(OS_FOR_BUILD)),)
++gb_ICU_PRECOMMAND := $(call gb_Helper_set_ld_path):"$(WORKDIR_FOR_BUILD)/UnpackedTarball/icu/source/lib"
++else
+ gb_ICU_PRECOMMAND := PATH="$(shell cygpath -w $(WORKDIR_FOR_BUILD)/UnpackedTarball/icu/source/lib)"
++endif
+ 
+ # vim: set noet sw=4:
+-- 
+2.53.0
+

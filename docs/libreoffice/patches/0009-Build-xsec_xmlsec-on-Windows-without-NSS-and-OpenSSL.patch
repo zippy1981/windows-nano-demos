@@ -1,0 +1,58 @@
+From 482875daf3002133656ff728c4d33ea00ddf8141 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:26 -0500
+Subject: [PATCH 09/27] Build xsec_xmlsec on Windows without NSS and OpenSSL
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ Repository.mk                     | 4 ++--
+ xmlsecurity/Module_xmlsecurity.mk | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/Repository.mk b/Repository.mk
+index 3a9b342e6d8..3b45fadd514 100644
+--- a/Repository.mk
++++ b/Repository.mk
+@@ -1228,7 +1228,7 @@ $(eval $(call gb_Helper_register_mos,\
+ 	vcl \
+ 	wiz \
+ 	wpt \
+-	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL),xsc) \
++	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL)$(filter WNT,$(OS)),xsc) \
+ ))
+ 
+ # UI configuration
+@@ -1280,7 +1280,7 @@ $(eval $(call gb_Helper_register_uiconfigs,\
+ 	uui \
+ 	vcl \
+ 	writerperfect \
+-	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL),xmlsec) \
++	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL)$(filter WNT,$(OS)),xmlsec) \
+ ))
+ 
+ ifeq ($(gb_GBUILDSELFTEST),t)
+diff --git a/xmlsecurity/Module_xmlsecurity.mk b/xmlsecurity/Module_xmlsecurity.mk
+index 07660208263..891d42ca0ac 100644
+--- a/xmlsecurity/Module_xmlsecurity.mk
++++ b/xmlsecurity/Module_xmlsecurity.mk
+@@ -11,7 +11,7 @@ $(eval $(call gb_Module_Module,xmlsecurity))
+ 
+ $(eval $(call gb_Module_add_targets,xmlsecurity,\
+ 	Library_xmlsecurity \
+-	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL),\
++	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL)$(filter WNT,$(OS)),\
+ 	    Library_xsec_xmlsec \
+ 	    UIConfig_xmlsec \
+ 	) \
+@@ -37,7 +37,7 @@ $(eval $(call gb_Module_add_subsequentcheck_targets,xmlsecurity,\
+ ))
+ 
+ $(eval $(call gb_Module_add_l10n_targets,xmlsecurity,\
+-	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL),AllLangMoTarget_xsc) \
++	$(if $(ENABLE_NSS)$(ENABLE_OPENSSL)$(filter WNT,$(OS)),AllLangMoTarget_xsc) \
+ ))
+ 
+ # failing
+-- 
+2.53.0
+

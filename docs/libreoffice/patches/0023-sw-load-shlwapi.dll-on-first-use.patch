@@ -1,0 +1,31 @@
+From d90cd01923f124a5ac24f6dc0ba3ea0fae7b2cb8 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:33 -0500
+Subject: [PATCH 23/27] sw: load shlwapi.dll on first use
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ sw/Library_sw.mk | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/sw/Library_sw.mk b/sw/Library_sw.mk
+index eb53c7c7552..d2b7fedeeed 100644
+--- a/sw/Library_sw.mk
++++ b/sw/Library_sw.mk
+@@ -54,6 +54,13 @@ $(eval $(call gb_Library_use_system_win32_libs,sw,\
+     shlwapi \
+ ))
+ 
++# Only an error message about unreachable AutoText needs PathIsNetworkPathW, which Windows Nano Server 2019 lacks
++ifeq ($(COM),MSC)
++$(eval $(call gb_Library_add_libs,sw,\
++	Delayimp.lib /DELAYLOAD:shlwapi.dll \
++))
++endif
++
+ $(eval $(call gb_Library_use_libraries,sw,\
+     avmedia \
+     basegfx \
+-- 
+2.53.0
+

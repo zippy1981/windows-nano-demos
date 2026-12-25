@@ -21,6 +21,7 @@ on:
       - Rust container
       - Pandoc container
       - SSH server container
+      - lessmsi container
     types: [completed]
     branches: [main]
   workflow_dispatch:

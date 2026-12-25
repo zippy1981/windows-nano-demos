@@ -1,0 +1,132 @@
+From 8b8cddd336c3332f8f74288afde12347647f5763 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:29 -0500
+Subject: [PATCH 14/27] fontconfig: don't require dwrite.dll, and don't crash
+ without it
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/cairo/Library_cairo.mk               |  1 -
+ .../fontconfig/UnpackedTarball_fontconfig.mk  |  1 +
+ .../windowsfonts-dwrite-optional.patch.1      | 85 +++++++++++++++++++
+ 3 files changed, 86 insertions(+), 1 deletion(-)
+ create mode 100644 external/fontconfig/windowsfonts-dwrite-optional.patch.1
+
+diff --git a/external/cairo/Library_cairo.mk b/external/cairo/Library_cairo.mk
+index c127b5ad37e..eef60531c1c 100644
+--- a/external/cairo/Library_cairo.mk
++++ b/external/cairo/Library_cairo.mk
+@@ -49,7 +49,6 @@ $(eval $(call gb_Library_use_externals,cairo,\
+ ))
+ 
+ $(eval $(call gb_Library_use_system_win32_libs,cairo,\
+-    dwrite \
+     ole32 \
+     shell32 \
+ ))
+diff --git a/external/fontconfig/UnpackedTarball_fontconfig.mk b/external/fontconfig/UnpackedTarball_fontconfig.mk
+index d4872d8d0fc..430408b12ba 100644
+--- a/external/fontconfig/UnpackedTarball_fontconfig.mk
++++ b/external/fontconfig/UnpackedTarball_fontconfig.mk
+@@ -29,6 +29,7 @@ ifeq ($(OS)-$(ENABLE_HEADLESS),WNT-TRUE)
+ 
+ $(eval $(call gb_UnpackedTarball_add_patches,fontconfig,\
+ 	external/fontconfig/windowsfonts.patch \
++	external/fontconfig/windowsfonts-dwrite-optional.patch.1 \
+ ))
+ 
+ $(eval $(call gb_UnpackedTarball_set_post_action,fontconfig,\
+diff --git a/external/fontconfig/windowsfonts-dwrite-optional.patch.1 b/external/fontconfig/windowsfonts-dwrite-optional.patch.1
+new file mode 100644
+index 00000000000..7201292e5de
+--- /dev/null
++++ b/external/fontconfig/windowsfonts-dwrite-optional.patch.1
+@@ -0,0 +1,85 @@
++--- fontconfig/src/fcdwrite.cxx
+++++ fontconfig/src/fcdwrite.cxx
++@@ -36,7 +36,15 @@
++     HRESULT hr;
++     ComPtr<IDWriteFactory7> factory;
++ 
++-    hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,
+++    // Windows Nano Server and Server Core images can lack dwrite.dll. They have no fonts from the Store either.
+++    HMODULE dwrite = LoadLibraryExW(L"dwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+++    if (!dwrite)
+++	return nullptr;
+++    auto createFactory = reinterpret_cast<decltype(&DWriteCreateFactory)>(GetProcAddress(dwrite, "DWriteCreateFactory"));
+++    if (!createFactory)
+++	return nullptr;
+++
+++    hr = createFactory(DWRITE_FACTORY_TYPE_SHARED,
++ 			      __uuidof(IDWriteFactory7),
++ 			      reinterpret_cast<IUnknown**>(factory.GetAddressOf()));
++ 
++--- fontconfig/src/fcxml.c
+++++ fontconfig/src/fcxml.c
++@@ -1422,7 +1422,6 @@
++ #endif
++     FcChar8  *parent = NULL, *retval = NULL;
++     FcStrSet *e = NULL;
++-    FcBool dontInsertRetval = FcFalse;
++ 
++     if (prefix) {
++ 	if (FcStrCmp (prefix, (const FcChar8 *)"xdg") == 0) {
++@@ -1488,8 +1487,8 @@
++     } else if (strcmp ((const char *)path, "WINDOWSUSERFONTDIR") == 0) {
++ 	path = buffer;
++ 	if (!SUCCEEDED (SHGetFolderPathA (NULL, CSIDL_LOCAL_APPDATA, NULL, 0, (char *)buffer))) {
++-	    FcConfigMessage (parse, FcSevereError, "SHGetFolderPathA failed");
++-	    return NULL;
+++	    /* No user profile folders, such as in a Windows Nano Server container: no user fonts */
+++	    return FcStrSetCreate();
++ 	}
++ 	strcat ((char *)path, "\\Microsoft\\Windows\\Fonts");
++     } else if (strcmp ((const char *)path, "WINDOWSFONTDIR") == 0) {
++@@ -1497,8 +1496,15 @@
++ 	int size_needed;
++ 	
++ 	if (!SUCCEEDED(SHGetKnownFolderPath(&FOLDERID_Fonts, 0, NULL, &wpath))) {
++-	    FcConfigMessage (parse, FcSevereError, "SHGetKnownFolderPath for FOLDERID_Fonts failed");
++-	    return NULL;
+++	    /* Windows Nano Server doesn't know this folder */
+++	    UINT len = GetWindowsDirectoryW (NULL, 0);
+++	    wpath = len ? CoTaskMemAlloc ((len + 6) * sizeof (wchar_t)) : NULL;
+++	    if (!wpath || !GetWindowsDirectoryW (wpath, len)) {
+++		CoTaskMemFree (wpath);
+++		FcConfigMessage (parse, FcSevereError, "SHGetKnownFolderPath for FOLDERID_Fonts failed");
+++		return NULL;
+++	    }
+++	    wcscat (wpath, L"\\Fonts");
++ 	}
++ 	/* We assume that the code using fontconfig handles UTF-8 strings and not system codepage */
++ 	size_needed = WideCharToMultiByte (CP_UTF8, 0, wpath, wcslen(wpath), NULL, 0, NULL, NULL);
++@@ -1515,14 +1521,14 @@
++ 	char *semicolon;
++ 	char *p = appxFontDirs;
++ 	e = FcStrSetCreate ();
++-	while ((semicolon = strchr(p, ';')) != NULL) {
+++	while (p && (semicolon = strchr(p, ';')) != NULL) {
++ 	    *semicolon = '\0';
++ 	    FcStrSetAdd (e, (FcChar8*)p);
++ 	    p = semicolon + 1;
++ 	}
++ 	free(appxFontDirs);
++-	path = NULL;
++-       dontInsertRetval = FcTrue;
+++	/* The set is complete, and there's no path to add to it */
+++	return e;
++     } else {
++ 	if (!prefix) {
++ 	    if (!FcStrIsAbsoluteFilename (path) && path[0] != '~')
++@@ -1548,7 +1554,7 @@
++ 	    e->strs[i] = s;
++ 	}
++     }
++-    if (!dontInsertRetval && !FcStrSetInsert (e, retval, 0)) {
+++    if (!FcStrSetInsert (e, retval, 0)) {
++ 	FcStrSetDestroy (e);
++ 	e = NULL;
++     }
+-- 
+2.53.0
+

@@ -1,0 +1,40 @@
+From 5eaf7d2156d8d4e2fceb4323639ae9e7900c237a Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:34 -0500
+Subject: [PATCH 24/27] desktop: wait for soffice.bin even when waiting for
+ window messages fails
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ desktop/win32/source/loader.cxx | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/desktop/win32/source/loader.cxx b/desktop/win32/source/loader.cxx
+index 4246f3f7b7c..984aa4034d4 100644
+--- a/desktop/win32/source/loader.cxx
++++ b/desktop/win32/source/loader.cxx
+@@ -356,6 +356,10 @@ int officeloader_impl(bool bAllowConsole)
+                 }
+             } while (WAIT_OBJECT_0 + 1 == dwWaitResult);
+ 
++            // Without a window system, such as on Windows Nano Server, waiting for messages fails
++            if (WAIT_FAILED == dwWaitResult)
++                WaitForSingleObject(aProcessInfo.hProcess, INFINITE);
++
+             dwExitCode = 0;
+             GetExitCodeProcess(aProcessInfo.hProcess, &dwExitCode);
+ 
+@@ -428,6 +432,10 @@ int unopkgloader_impl(bool bAllowConsole)
+             }
+         } while (WAIT_OBJECT_0 + 1 == dwWaitResult);
+ 
++        // Without a window system, such as on Windows Nano Server, waiting for messages fails
++        if (WAIT_FAILED == dwWaitResult)
++            WaitForSingleObject(aProcessInfo.hProcess, INFINITE);
++
+         dwExitCode = 0;
+         GetExitCodeProcess(aProcessInfo.hProcess, &dwExitCode);
+ 
+-- 
+2.53.0
+

@@ -1,0 +1,45 @@
+From e21200f5081c51cb7855e4851b7fba4b2877de2a Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:25 -0500
+Subject: [PATCH 07/27] cairo: declare _access on Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/cairo/UnpackedTarball_cairo.mk              |  1 +
+ .../cairo/cairo/cairo-ft-font-win32-access.patch.1   | 12 ++++++++++++
+ 2 files changed, 13 insertions(+)
+ create mode 100644 external/cairo/cairo/cairo-ft-font-win32-access.patch.1
+
+diff --git a/external/cairo/UnpackedTarball_cairo.mk b/external/cairo/UnpackedTarball_cairo.mk
+index aa80de736d5..6a85813322a 100644
+--- a/external/cairo/UnpackedTarball_cairo.mk
++++ b/external/cairo/UnpackedTarball_cairo.mk
+@@ -33,6 +33,7 @@ $(eval $(call gb_UnpackedTarball_add_patches,cairo,\
+     external/cairo/cairo/ubsan-memcpy-nullptr2.patch.1 \
+     external/cairo/cairo/Wincompatible-pointer-types.patch.0 \
+     external/cairo/cairo/disable-cairo-utilities.patch.1 \
++    external/cairo/cairo/cairo-ft-font-win32-access.patch.1 \
+ ))
+ 
+ $(eval $(call gb_UnpackedTarball_add_patches,cairo,\
+diff --git a/external/cairo/cairo/cairo-ft-font-win32-access.patch.1 b/external/cairo/cairo/cairo-ft-font-win32-access.patch.1
+new file mode 100644
+index 00000000000..bc0f5db90a2
+--- /dev/null
++++ b/external/cairo/cairo/cairo-ft-font-win32-access.patch.1
+@@ -0,0 +1,12 @@
++--- cairo/src/cairo-ft-font.c
+++++ cairo/src/cairo-ft-font.c
++@@ -51,6 +51,9 @@
++ #include "cairo-recording-surface-private.h"
++ 
++ #include <float.h>
+++#ifdef _WIN32
+++#include <io.h> /* _access */
+++#endif
++ 
++ #include "cairo-fontconfig-private.h"
++ 
+-- 
+2.53.0
+

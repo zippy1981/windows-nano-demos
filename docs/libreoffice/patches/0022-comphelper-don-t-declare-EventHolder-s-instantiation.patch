@@ -1,0 +1,28 @@
+From 085e63356c276d155cb7035751eea5602c9cdd42 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:33 -0500
+Subject: [PATCH 22/27] comphelper: don't declare EventHolder's instantiation
+ extern on Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ include/comphelper/asyncnotification.hxx | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/include/comphelper/asyncnotification.hxx b/include/comphelper/asyncnotification.hxx
+index d5c0124e24d..9879696418a 100644
+--- a/include/comphelper/asyncnotification.hxx
++++ b/include/comphelper/asyncnotification.hxx
+@@ -216,7 +216,9 @@ namespace comphelper
+         const EventObjectType& getEventObject() const { return m_aEvent; }
+     };
+ 
++#if !defined _WIN32 // not exported there, so each library needs its own
+     extern template class EventHolder<css::document::DocumentEvent>;
++#endif
+     using DocumentEventHolder = EventHolder<css::document::DocumentEvent>;
+ 
+     COMPHELPER_DLLPUBLIC void JoinAsyncEventNotifiers();
+-- 
+2.53.0
+

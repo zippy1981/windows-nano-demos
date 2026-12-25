@@ -1,0 +1,31 @@
+From 5817dd1873003d2b47e5342a8e1927005af69576 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:31 -0500
+Subject: [PATCH 19/27] tools: load netapi32.dll on first use
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tools/Library_tl.mk | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/tools/Library_tl.mk b/tools/Library_tl.mk
+index 85e4e163957..6c098db5e47 100644
+--- a/tools/Library_tl.mk
++++ b/tools/Library_tl.mk
+@@ -140,6 +140,13 @@ $(eval $(call gb_Library_use_system_win32_libs,tl,\
+ 	ws2_32 \
+ ))
+ 
++# Only WebDAV folders mapped to a drive need netapi32.dll, which Windows Nano Server lacks or has without DavGetHTTPFromUNCPath
++ifeq ($(COM),MSC)
++$(eval $(call gb_Library_add_libs,tl,\
++	Delayimp.lib /DELAYLOAD:netapi32.dll \
++))
++endif
++
+ endif
+ 
+ # vim: set noet sw=4 ts=4:
+-- 
+2.53.0
+

@@ -1,0 +1,41 @@
+From 7901a0583a275d77dbe0085582a70f3337183636 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:35 -0500
+Subject: [PATCH 26/27] desktop: start without the OLE servers when they can't
+ be loaded
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ desktop/source/app/app.cxx | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/desktop/source/app/app.cxx b/desktop/source/app/app.cxx
+index b3712ac393a..8e94b6e5f7e 100644
+--- a/desktop/source/app/app.cxx
++++ b/desktop/source/app/app.cxx
+@@ -1992,8 +1992,20 @@ IMPL_LINK_NOARG(Desktop, OpenClients_Impl, void*, void)
+         vcl::fileregistration::CheckFileExtRegistration(SfxGetpApp()->GetTopWindow());
+     // Registers a COM class factory of the service manager with the windows operating system.
+     Reference< XMultiServiceFactory > xSMgr=  comphelper::getProcessServiceFactory();
+-    xSMgr->createInstance("com.sun.star.bridge.OleApplicationRegistration");
+-    xSMgr->createInstance("com.sun.star.comp.ole.EmbedServer");
++    // Neither is needed to work with documents, and both need parts of Windows that not every
++    // edition has, so carry on without them when they can't be loaded.
++    for (const OUString& rService : { u"com.sun.star.bridge.OleApplicationRegistration"_ustr,
++                                      u"com.sun.star.comp.ole.EmbedServer"_ustr })
++    {
++        try
++        {
++            xSMgr->createInstance(rService);
++        }
++        catch (const css::uno::Exception&)
++        {
++            TOOLS_WARN_EXCEPTION("desktop.app", "cannot register " << rService);
++        }
++    }
+ #endif
+     const char *pExitPostStartup = getenv ("OOO_EXIT_POST_STARTUP");
+     if (pExitPostStartup && *pExitPostStartup)
+-- 
+2.53.0
+

@@ -8,7 +8,7 @@ import re
 import pytest
 from repo_conventions import REPO_ROOT
 
-SMOKE_TEST = REPO_ROOT / "server-core" / "server-core-lessmsi" / "smoke-test.ps1"
+SMOKE_TEST = REPO_ROOT / "nano-server" / "nano-server-lessmsi" / "smoke-test.ps1"
 PINS = re.findall(r"Get-Pin '([^']+)' '([^']+)'", SMOKE_TEST.read_text(encoding="utf-8"))
 
 

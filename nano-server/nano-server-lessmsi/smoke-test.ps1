@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-Smoke tests a built windows-servercore-lessmsi image by extracting the MSI of each application this repository puts in a
+Smoke tests a built windows-nano-lessmsi image by extracting the MSI of each application this repository puts in a
 container, and of PowerShell.
 .DESCRIPTION
 Each version is the one that application's Dockerfile pins, so a bump there is tested here with no second edit.
 PowerShell's version is the one in the PowerShell base image. Applications whose releases have no MSI (PHP, Git, Helix,
 Microsoft Edit, the SQLite ODBC driver and others) are not tested.
 .EXAMPLE
-./server-core/server-core-lessmsi/smoke-test.ps1 -Image windows-servercore-lessmsi:2025
+./nano-server/nano-server-lessmsi/smoke-test.ps1 -Image windows-nano-lessmsi:2025
 #>
 [CmdletBinding()]
 param(
@@ -58,15 +58,23 @@ foreach ($app in $apps) {
     $name, $url, $expect = $app
     Write-Host "== $name $url"
     $container = "lessmsi-smoke-$([guid]::NewGuid().ToString('n').Substring(0, 8))"
+    $found = Join-Path ([IO.Path]::GetTempPath()) "$container.bin"
     try {
-        docker create --memory 4g --name $container $Image "powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\ContainerUser\msi-test\Expand-Msi.ps1 -Url $url -Expect $expect" | Out-Null
+        docker create --memory 4g --name $container $Image "C:\Users\ContainerUser\msi-test\expand-msi.cmd $url $expect" | Out-Null
         if ($LASTEXITCODE) { throw "docker create failed: $LASTEXITCODE" }
         docker cp "$PSScriptRoot/test" "$($container):C:\Users\ContainerUser\msi-test"
         if ($LASTEXITCODE) { throw "docker cp failed: $LASTEXITCODE" }
         docker start -a $container | Select-Object -Last 15 | Out-Host
-        if ($LASTEXITCODE) { $failed += $name }
+        if ($LASTEXITCODE) { $failed += $name; continue }
+
+        # The image has no PowerShell, so the extracted program is checked out here
+        docker cp "$($container):C:\Users\ContainerUser\found.bin" $found
+        if ($LASTEXITCODE) { throw "docker cp failed: $LASTEXITCODE" }
+        $magic = -join [char[]]((Get-Content -LiteralPath $found -AsByteStream -TotalCount 2))
+        if ($magic -cne 'MZ') { Write-Host "$expect is not a Windows executable"; $failed += $name }
     }
     finally {
+        Remove-Item -LiteralPath $found -ErrorAction SilentlyContinue
         docker rm -f $container 2>$null | Out-Null
     }
 }

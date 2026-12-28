@@ -26,6 +26,7 @@ RESPONSES: dict[str, bytes] = {
     "https://go.dev/dl/?mode=json": json.dumps(
         [{"version": "go1.28rc1", "stable": False}, {"version": "go1.27.3", "stable": True}]
     ).encode(),
+    "https://raw.githubusercontent.com/dotnet/core/main/release-notes/10.0/releases.json": b'{"latest-sdk": "10.0.406"}',
     "https://nodejs.org/dist/index.json": json.dumps(
         [{"version": "v27.0.0", "lts": False}, {"version": "v26.13.0", "lts": "Krypton"}]
     ).encode(),
@@ -68,6 +69,7 @@ def test_every_dockerfile_pin_has_a_source(pin: cv.Pin) -> None:
         ("CADDY_VERSION", "v2.11.9", ("v2.11.9", "current")),
         ("GO_VERSION", "1.27.3", ("1.27.3", "current")),
         ("NODE_VERSION", "26.13.0", ("26.13.0", "current")),
+        ("DOTNET_SDK_VERSION", "10.0.405", ("10.0.406", "outdated")),
         ("NPM_VERSION", "12.2.1", ("12.2.2", "outdated")),
         ("PHP_VERSION", "8.5.12-1", ("8.5.13", "outdated")),
         ("PESTER_VERSION", "6.2.0", ("6.2.0", "current")),

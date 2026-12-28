@@ -89,3 +89,7 @@
 Dockerfile text eol=lf
 .gitattributes text eol=lf
 .gitignore     text eol=lf
+
+# Copied into a Linux image
+tools/wine-script-host/*.sh text eol=lf
+tools/wine-script-host/patches/*.patch text eol=lf

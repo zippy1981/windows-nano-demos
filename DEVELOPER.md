@@ -104,6 +104,8 @@ Two plans look at filling Nano Server's gaps with open-source builds of the miss
 - **[ReactOS](https://reactos.org/)** ([plan, PR #9](https://github.com/zippy1981/windows-nano-demos/pull/9)): ReactOS releases are x86 only, which Nano Server can't run without WoW64, so the plan uses the x64 nightly builds. Those import `kernel32!__chkstk`, which Microsoft's x64 `kernel32.dll` doesn't export, so they fail with `0xC0000139`. A small shim DLL that forwards kernel32 and provides `__chkstk` made 20 of the 25 tools tried work.
 - **[Wine](https://gitlab.winehq.org/wine/wine)** ([plan, PR #11](https://github.com/zippy1981/windows-nano-demos/pull/11); implementation, [PR #21](https://github.com/zippy1981/windows-nano-demos/pull/21)): Wine builds its programs as PE files, and nine of them work unmodified on every Nano Server version. A build-time import check refuses any module that needs Wine's own core DLLs or a Unix library.
 
+Wine's script host needed patches ([tools/wine-script-host](tools/wine-script-host/README.md)). The general lesson is that Nano Server has no single-threaded COM apartments: `CoInitialize` fails, and creating a class registered with `ThreadingModel=Apartment` fails with `0x80004001`. `Both` works.
+
 ## Helper scripts and skills
 
 [CLAUDE.md](CLAUDE.md) summarises the conventions for Claude Code sessions and agents. These scripts save time, and tokens, for people and agents alike:

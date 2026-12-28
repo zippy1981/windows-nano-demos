@@ -1,0 +1,108 @@
+From 8ab85ff29c487e97233f5a1183d6914b2fdbd546 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Mon, 28 Dec 2026 16:02:40 -0500
+Subject: [PATCH 3/6] wscript: implement StdIn, StdOut and StdErr
+
+Also size the output buffer by its converted length, which can be longer than the string.
+---
+ programs/cscript/Makefile.in |  2 +-
+ programs/wscript/Makefile.in |  2 +-
+ programs/wscript/host.c      | 43 ++++++++++++++++++++++++++++++------
+ 3 files changed, 38 insertions(+), 9 deletions(-)
+
+diff --git a/programs/cscript/Makefile.in b/programs/cscript/Makefile.in
+index 1c2d9c6..8f8b01e 100644
+--- a/programs/cscript/Makefile.in
++++ b/programs/cscript/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = cscript.exe
+-IMPORTS   = uuid shell32 oleaut32 ole32 user32 advapi32
++IMPORTS   = uuid shell32 oleaut32 ole32 user32 advapi32 scrrun
+ EXTRADEFS = -DCSCRIPT_BUILD
+ PARENTSRC = ../wscript
+ ENABLE_ARCHS = $(PE_ARCHS)
+diff --git a/programs/wscript/Makefile.in b/programs/wscript/Makefile.in
+index fc220f4..1a2a8b2 100644
+--- a/programs/wscript/Makefile.in
++++ b/programs/wscript/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = wscript.exe
+-IMPORTS   = uuid shell32 oleaut32 ole32 user32 advapi32
++IMPORTS   = uuid shell32 oleaut32 ole32 user32 advapi32 scrrun
+ 
+ EXTRADLLFLAGS = -mwindows -municode
+ 
+diff --git a/programs/wscript/host.c b/programs/wscript/host.c
+index 99aca13..cb8d3e7 100644
+--- a/programs/wscript/host.c
++++ b/programs/wscript/host.c
+@@ -82,7 +82,7 @@ static void print_string(const WCHAR *string)
+     }
+ 
+     lena = WideCharToMultiByte(GetOEMCP(), 0, string, len, NULL, 0, NULL, NULL);
+-    buf = malloc(len);
++    buf = malloc(lena);
+     if(!buf)
+         return;
+ 
+@@ -417,22 +417,51 @@ static HRESULT WINAPI Host_ConnectObject(IHost *iface, IDispatch *Object, BSTR P
+     return E_NOTIMPL;
+ }
+ 
++extern HRESULT WINAPI DoOpenPipeStream(HANDLE pipe, int mode, ITextStream **stream);
++
++/* The stream is kept, because StdIn buffers what it has read */
++static HRESULT get_std_stream(DWORD id, int mode, ITextStream **stream, ITextStream **ret)
++{
++    HANDLE handle = GetStdHandle(id);
++    HRESULT hres;
++
++    if(!*stream) {
++        if(!handle || handle == INVALID_HANDLE_VALUE)
++            return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
++        hres = DoOpenPipeStream(handle, mode, stream);
++        if(FAILED(hres))
++            return hres;
++    }
++    ITextStream_AddRef(*stream);
++    *ret = *stream;
++    return S_OK;
++}
++
+ static HRESULT WINAPI Host_get_StdIn(IHost *iface, ITextStream **ppts)
+ {
+-    WINE_FIXME("(%p)\n", ppts);
+-    return E_NOTIMPL;
++    static ITextStream *stream;
++
++    WINE_TRACE("(%p)\n", ppts);
++
++    return get_std_stream(STD_INPUT_HANDLE, 1 /* ForReading */, &stream, ppts);
+ }
+ 
+ static HRESULT WINAPI Host_get_StdOut(IHost *iface, ITextStream **ppts)
+ {
+-    WINE_FIXME("(%p)\n", ppts);
+-    return E_NOTIMPL;
++    static ITextStream *stream;
++
++    WINE_TRACE("(%p)\n", ppts);
++
++    return get_std_stream(STD_OUTPUT_HANDLE, 2 /* ForWriting */, &stream, ppts);
+ }
+ 
+ static HRESULT WINAPI Host_get_StdErr(IHost *iface, ITextStream **ppts)
+ {
+-    WINE_FIXME("(%p)\n", ppts);
+-    return E_NOTIMPL;
++    static ITextStream *stream;
++
++    WINE_TRACE("(%p)\n", ppts);
++
++    return get_std_stream(STD_ERROR_HANDLE, 2 /* ForWriting */, &stream, ppts);
+ }
+ 
+ static const IHostVtbl HostVtbl = {
+-- 
+none
+

@@ -1,0 +1,115 @@
+From 73207884f7a48226a52cec6362a55afbb65c470c Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Mon, 28 Dec 2026 16:02:40 -0500
+Subject: [PATCH 1/6] Run without single-threaded COM apartments
+
+Nano Server has none: CoInitialize fails, and classes registered as "Apartment" cannot be created.
+---
+ dlls/scrrun/scrrun.idl             |  4 ++--
+ dlls/vbscript/vbscript_classes.idl |  2 +-
+ dlls/wshom.ocx/wshom.idl           | 10 +++++-----
+ programs/wscript/main.c            |  4 +++-
+ 4 files changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/dlls/scrrun/scrrun.idl b/dlls/scrrun/scrrun.idl
+index b803fd2..4ee5859 100644
+--- a/dlls/scrrun/scrrun.idl
++++ b/dlls/scrrun/scrrun.idl
+@@ -580,7 +580,7 @@ library Scripting
+       uuid(EE09B103-97E0-11CF-978F-00A02463E06F),
+       version(1.0),
+       helpstring("Scripting.Dictionary"),
+-      threading(apartment),
++      threading(both),
+       progid("Scripting.Dictionary")
+     ]
+     coclass Dictionary
+@@ -674,7 +674,7 @@ library Scripting
+       uuid(32DA2B15-CFED-11D1-B747-00C04FC2B085),
+       version(1.0),
+       helpstring("Script Encoder Object"),
+-      threading(apartment),
++      threading(both),
+       progid("Scripting.Encoder")
+     ]
+     coclass Encoder
+diff --git a/dlls/vbscript/vbscript_classes.idl b/dlls/vbscript/vbscript_classes.idl
+index a433d71..ff66bae 100644
+--- a/dlls/vbscript/vbscript_classes.idl
++++ b/dlls/vbscript/vbscript_classes.idl
+@@ -20,7 +20,7 @@
+ 
+ [
+     helpstring("VBScript Regular Expression"),
+-    threading(apartment),
++    threading(both),
+     progid("VBScript.RegExp"),
+     version(5.5),
+     uuid(3f4daca4-160d-11d2-a8e9-00104b365c9f)
+diff --git a/dlls/wshom.ocx/wshom.idl b/dlls/wshom.ocx/wshom.idl
+index a6c349d..8d473aa 100644
+--- a/dlls/wshom.ocx/wshom.idl
++++ b/dlls/wshom.ocx/wshom.idl
+@@ -690,7 +690,7 @@ library IWshRuntimeLibrary
+     [
+         helpstring("Windows Script Host Shell Object"),
+         uuid(f935dc22-1cf0-11d0-adb9-00c04fd58a0b),
+-        threading(apartment),
++        threading(both),
+         progid("WScript.Shell.1"),
+         vi_progid("WScript.Shell")
+     ]
+@@ -701,7 +701,7 @@ library IWshRuntimeLibrary
+     [
+         helpstring("Windows Script Host Shell Object"),
+         uuid(72c24dd5-d70a-438b-8a42-98424b88afb8),
+-        threading(apartment),
++        threading(both),
+         progid("WScript.Shell.1"),
+         vi_progid("WScript.Shell")
+     ]
+@@ -712,7 +712,7 @@ library IWshRuntimeLibrary
+     [
+         helpstring("Windows Script Host Network Object"),
+         uuid(f935dc26-1cf0-11d0-adb9-00c04fd58a0b),
+-        threading(apartment),
++        threading(both),
+         progid("WScript.Network.1"),
+         vi_progid("WScript.Network")
+     ]
+@@ -723,7 +723,7 @@ library IWshRuntimeLibrary
+     [
+         helpstring("Windows Script Host Network Object"),
+         uuid(093ff999-1ea0-4079-9525-9614c3504b74),
+-        threading(apartment),
++        threading(both),
+         progid("WScript.Network.1"),
+         vi_progid("WScript.Network")
+     ]
+@@ -733,7 +733,7 @@ library IWshRuntimeLibrary
+ 
+     [
+         uuid(08fed191-be19-11d3-a28b-00104bd35090),
+-        threading(apartment)
++        threading(both)
+     ]
+     coclass WshExec {
+         [default] interface IWshExec;
+diff --git a/programs/wscript/main.c b/programs/wscript/main.c
+index c801e0b..29ca42c 100644
+--- a/programs/wscript/main.c
++++ b/programs/wscript/main.c
+@@ -719,7 +719,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPWSTR cmdline, int cm
+         return 1;
+     }
+ 
+-    CoInitialize(NULL);
++    /* Nano Server has no single-threaded apartments */
++    if(FAILED(CoInitialize(NULL)))
++        CoInitializeEx(NULL, COINIT_MULTITHREADED);
+ 
+     if(!create_engine(&clsid, &script, &parser)) {
+         WINE_FIXME("Could not create script engine\n");
+-- 
+none
+

@@ -1,0 +1,106 @@
+From ffa2fc9fe37461246d6ca0ffeae78d709c169bf2 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Mon, 28 Dec 2026 16:02:40 -0500
+Subject: [PATCH 4/6] wshom: make Exec, Run and Environment work on Windows
+
+Exec did not let the child inherit its pipes. Run uses CreateProcess when ShellExecuteEx fails, and reports
+a program that does not start as an error. ExitCode, and setting and removing variables, were stubs.
+---
+ dlls/wshom.ocx/shell.c | 50 ++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 41 insertions(+), 9 deletions(-)
+
+diff --git a/dlls/wshom.ocx/shell.c b/dlls/wshom.ocx/shell.c
+index 4056201..7cc6c53 100644
+--- a/dlls/wshom.ocx/shell.c
++++ b/dlls/wshom.ocx/shell.c
+@@ -281,9 +281,18 @@ static HRESULT WINAPI WshExec_get_ExitCode(IWshExec *iface, int *code)
+ {
+     WshExecImpl *This = impl_from_IWshExec(iface);
+ 
+-    FIXME("(%p)->(%p): stub\n", This, code);
++    DWORD exit_code;
+ 
+-    return E_NOTIMPL;
++    TRACE("(%p)->(%p)\n", This, code);
++
++    if (!code)
++        return E_INVALIDARG;
++
++    if (!GetExitCodeProcess(This->info.hProcess, &exit_code))
++        return HRESULT_FROM_WIN32(GetLastError());
++
++    *code = exit_code == STILL_ACTIVE ? 0 : exit_code;
++    return S_OK;
+ }
+ 
+ static BOOL CALLBACK enum_thread_wnd_proc(HWND hwnd, LPARAM lParam)
+@@ -418,7 +427,7 @@ static HRESULT WshExec_create(BSTR command, IWshExec **ret)
+ 
+     if (SUCCEEDED(hr))
+     {
+-        if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &object->info))
++        if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, 0, NULL, NULL, &si, &object->info))
+             hr = HRESULT_FROM_WIN32(GetLastError());
+     }
+ 
+@@ -570,8 +579,10 @@ static HRESULT WINAPI WshEnvironment_get_Item(IWshEnvironment *iface, BSTR name,
+ static HRESULT WINAPI WshEnvironment_put_Item(IWshEnvironment *iface, BSTR name, BSTR value)
+ {
+     WshEnvironment *This = impl_from_IWshEnvironment(iface);
+-    FIXME("(%p)->(%s %s): stub\n", This, debugstr_w(name), debugstr_w(value));
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%s %s)\n", This, debugstr_w(name), debugstr_w(value));
++
++    return SetEnvironmentVariableW(name, value ? value : L"") ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+ }
+ 
+ static HRESULT WINAPI WshEnvironment_Count(IWshEnvironment *iface, LONG *count)
+@@ -598,8 +609,10 @@ static HRESULT WINAPI WshEnvironment__NewEnum(IWshEnvironment *iface, IUnknown *
+ static HRESULT WINAPI WshEnvironment_Remove(IWshEnvironment *iface, BSTR name)
+ {
+     WshEnvironment *This = impl_from_IWshEnvironment(iface);
+-    FIXME("(%p)->(%s): stub\n", This, debugstr_w(name));
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%s)\n", This, debugstr_w(name));
++
++    return SetEnvironmentVariableW(name, NULL) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+ }
+ 
+ static const IWshEnvironmentVtbl WshEnvironmentVtbl = {
+@@ -1400,10 +1413,29 @@ static HRESULT WINAPI WshShell3_Run(IWshShell3 *iface, BSTR cmd, VARIANT *style,
+ 
+     ret = ShellExecuteExW(&info);
+     free(file);
++    if (!ret || (waitforprocess && !info.hProcess))
++    {
++        /* Nano Server's ShellExecuteEx always fails. It can still start programs, but not open documents. */
++        STARTUPINFOW si = { sizeof(si) };
++        PROCESS_INFORMATION pi;
++        WCHAR *command = wcsdup(cmd);
++
++        if (!command) return E_OUTOFMEMORY;
++        si.dwFlags = STARTF_USESHOWWINDOW;
++        si.wShowWindow = show;
++        ret = CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
++        if (ret)
++        {
++            CloseHandle(pi.hThread);
++            info.hProcess = pi.hProcess;
++            if (!waitforprocess) CloseHandle(pi.hProcess);
++        }
++        free(command);
++    }
+     if (!ret)
+     {
+-        TRACE("ShellExecute failed, %ld\n", GetLastError());
+-        *exit_code = GetLastError();
++        TRACE("Failed to start %s, error %ld\n", debugstr_w(cmd), GetLastError());
++        return HRESULT_FROM_WIN32(GetLastError());
+     }
+     else
+     {
+-- 
+none
+

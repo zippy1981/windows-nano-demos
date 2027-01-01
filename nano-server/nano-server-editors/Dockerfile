@@ -35,21 +35,10 @@ RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
 SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 # Docker passes each RUN to pwsh -Command, and Windows argument parsing strips double quotes, so strings with
 # spaces use single quotes and + rather than "...".
-# 7-Zip unpacks the downloads. The nano zip uses Deflate64, which PowerShell's Expand-Archive can't decompress and the
-# base's bsdtar (vanilla libarchive 3.8.11) writes as zero bytes: https://github.com/zippy1981/windows-nano-baseimages/issues/7
-# (a fix is merged in #21 but not in a published base). bsdtar does read the .7z "extra" package, which holds the
-# 64-bit 7za.exe. 7zr.exe is not used: it is a 32-bit program and Nano Server has no WoW64, so it can't start.
-# Drop 7-Zip once a base with the Deflate64 fix is on Docker Hub.
-ENV SEVENZIP_VERSION=26.06 \
-    SEVENZIP_EXTRA_SHA256=396C180F12D2247C24B0B1FCD482C6FC2A2700F61211FFEDE1061DD971F5E104
-RUN $base = 'https://github.com/ip7z/7zip/releases/download/' + ${env:SEVENZIP_VERSION}; \
-    $extra = '7z' + (${env:SEVENZIP_VERSION} -replace '[.]', '') + '-extra.7z'; \
-    curl.exe -fsSLo C:\7z-extra.7z ($base + '/' + $extra); if ($LASTEXITCODE) { throw ($extra + ' download failed: ' + $LASTEXITCODE) }; \
-    if ((Get-FileHash C:\7z-extra.7z).Hash -ne ${env:SEVENZIP_EXTRA_SHA256}) { throw ($extra + ' has the wrong SHA-256') }; \
-    New-Item -ItemType Directory C:\7z | Out-Null; \
-    tar.exe -xf C:\7z-extra.7z -C C:\7z; if ($LASTEXITCODE) { throw ('tar exited with ' + $LASTEXITCODE) }; \
-    if (-not (Test-Path C:\7z\x64\7za.exe)) { throw '7za.exe is missing after extraction' }; \
-    Remove-Item C:\7z-extra.7z
+# The downloads are unpacked with the base's tar.exe (bsdtar 3.8.12). The nano zip uses Deflate64, which PowerShell's
+# Expand-Archive can't decompress and older bsdtar builds write as zero bytes
+# (https://github.com/zippy1981/windows-nano-baseimages/issues/7). The base has the Deflate64 fix, so no 7-Zip is needed.
+# Get-VerifiedZip.ps1 still checks each executable's MZ header, so a zero-filled file fails the build.
 COPY Get-VerifiedZip.ps1 C:/build/Get-VerifiedZip.ps1
 
 # One RUN per editor, so a broken one is easy to drop. Each download is pinned by version and SHA-256. Microsoft Edit

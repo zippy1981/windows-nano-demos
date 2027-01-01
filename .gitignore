@@ -1,0 +1,14 @@
+# Claude Code agent worktrees
+.claude/worktrees/
+.venv/
+__pycache__/
+
+# pytest-cov data and the reports CI uploads to Codecov
+.coverage
+.coverage.*
+coverage.xml
+coverage.json
+junit.xml
+
+# markdownlint-cli, installed with npm ci from tools/markdownlint/package-lock.json
+node_modules/

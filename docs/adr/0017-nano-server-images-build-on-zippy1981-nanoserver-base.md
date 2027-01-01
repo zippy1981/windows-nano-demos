@@ -1,6 +1,6 @@
 # 0017. Nano Server images build on zippy1981/nanoserver-base
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-09
 - Related: [0004](0004-rebuild-all-images-on-base-image-digest-change.md), [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md), [0011](0011-repository-conventions-are-enforced-by-tests-in-ci.md), [0012](0012-images-live-in-a-directory-for-their-base-image.md), [#71](https://github.com/zippy1981/windows-nano-demos/issues/71), [#77](https://github.com/zippy1981/windows-nano-demos/issues/77), [plan](../../plans/nanoserver-base-migration.md)
 

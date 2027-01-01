@@ -15,12 +15,14 @@ on:
       - Far Manager container
       - Go container
       - MySQL container
+      - Neovim container
       - PHP container
       - PowerShell container
       - PowerShell SQLite ODBC container
       - Rust container
       - Pandoc container
       - SSH server container
+      - Vim container
     types: [completed]
     branches: [main]
   workflow_dispatch:

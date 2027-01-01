@@ -1,5 +1,5 @@
 @echo off
-rem The gnu Rust toolchain, MinGit and micro are self-contained, so no host DLLs need to be staged in system32 right now.
+rem The gnu Rust toolchain and MinGit are self-contained, so no host DLLs need to be staged in system32 right now.
 rem Copy any host DLLs the image needs into .\system32 here.
 if "%WINDOWS_VERSION%"=="" set WINDOWS_VERSION=2025
 rem BASE_IMAGE is optional. When unset the Dockerfile uses nanoserver:ltsc%WINDOWS_VERSION%-amd64.

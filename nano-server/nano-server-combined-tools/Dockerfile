@@ -41,6 +41,7 @@ COPY shared-tools/shim/ C:/fetch/shim/
 RUN C:\fetch\scripts\Fetch-Reactos.ps1 -ReactosVersion $env:REACTOS_VERSION -ToolsFile C:\fetch\reactos-tools.txt -OutDir C:\ros-out -ContextDir C:\fetch
 
 # ---------- Server Core of the same version: certoc.exe, the third source ----------
+# Server Core needed: certoc.exe is copied from it, and Nano Server doesn't ship that program.
 FROM mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64 AS servercore
 
 # ---------- select and check: pick one implementation per tool, then verify every import ----------

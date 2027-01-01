@@ -19,7 +19,7 @@ What the tests already cover, so the auditor doesn't re-check it by reading file
 | --- | --- |
 | Agent front matter, the agents README table, skills and agents the playbooks name, read-only reviewers | `tests/test_governance.py` |
 | OpenCode wrappers match the playbooks | `tests/test_opencode_config.py` |
-| ADR index lists every record with its status, unique numbers | `tests/test_governance.py` |
+| ADR names, statuses, index and unique numbers, and no edits to accepted ADRs | the `ADR governance` workflow (ADR 0026) |
 | Every image has a README linked from the root README | `tests/test_governance.py` |
 | Fork guards, runner labels, timeouts, pinned third-party actions, `pull_request_target`, secrets, publishing only from `main` | `tests/test_workflows.py` |
 | `WINDOWS_VERSION` and `BASE_IMAGE` arguments, the final stage, `build.cmd` defaults | `tests/test_images.py`, `tests/test_image_layout.py` |
@@ -29,6 +29,6 @@ What the tests already cover, so the auditor doesn't re-check it by reading file
 Then start the `governance` agent with this in its prompt:
 
 - the failure lines from the three commands, or "all clean"
-- this instruction: "The mechanical checks above are done. Don't re-verify them by reading files. Audit what tests can't check: Accepted ADRs the code contradicts, Proposed ADRs whose work has landed, plans whose decisions need an ADR that doesn't exist, ADR numbering gaps, tools broader than an agent's body needs, model choices that don't fit the job, docs that drift from the code, and security judgement on self-hosted jobs and secrets."
+- this instruction: "The mechanical checks above are done. Don't re-verify them by reading files. Audit what tests can't check: Accepted ADRs the code contradicts, Accepted ADRs whose work never landed and has no issue, plans whose decisions need an ADR that doesn't exist, tools broader than an agent's body needs, model choices that don't fit the job, docs that drift from the code, and security judgement on self-hosted jobs and secrets."
 
 A convention that the ADRs state but no test checks is itself a finding for `governance` to report, with `python-author` as the owner of the new test.

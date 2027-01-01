@@ -10,15 +10,16 @@ from repo_conventions import (
     DEFAULT_WINDOWS_VERSION,
     DIRECT_DOCKER_WORKFLOWS,
     FORK_GUARD,
+    HOSTED_SCANNER_WORKFLOWS,
     PUBLISH_ENVIRONMENT,
     REFRESH_WORKFLOW,
     REUSABLE_WORKFLOW,
     REUSABLE_WORKFLOW_REF,
     RUNNER_LABELS,
     SMOKE_TEST,
-    TRUSTED_ACTION_OWNERS,
     WINDOWS_VERSION_EXCEPTIONS,
     WINDOWS_VERSIONS,
+    WORKFLOWS_DIR,
     all_jobs,
     callers_of_reusable,
     image_context,
@@ -84,9 +85,18 @@ def test_workflow_has_name_triggers_and_jobs(path) -> None:
 
 @pytest.mark.parametrize(("wf", "job_id", "job"), RUN_JOBS, ids=RUN_JOB_IDS)
 def test_docker_jobs_use_the_self_hosted_runner(wf: str, job_id: str, job: dict) -> None:
-    if runs_docker(job):
+    if runs_docker(job) and wf not in HOSTED_SCANNER_WORKFLOWS:
         assert runs_on(job) == RUNNER_LABELS, (
             f"{wf}:{job_id} runs docker, so it must use runs-on: {RUNNER_LABELS}, not {runs_on(job)}"
+        )
+
+
+@pytest.mark.parametrize(("wf", "job_id", "job"), RUN_JOBS, ids=RUN_JOB_IDS)
+def test_scanner_workflows_never_use_self_hosted_runners(wf: str, job_id: str, job: dict) -> None:
+    """ADR 0025: the scanners download and parse untrusted data, so they stay off the host that has the Docker daemon."""
+    if wf in HOSTED_SCANNER_WORKFLOWS:
+        assert "self-hosted" not in runs_on(job), (
+            f"{wf}:{job_id} is a security scan, so it must run on a GitHub-hosted runner"
         )
 
 
@@ -115,15 +125,66 @@ def test_self_hosted_jobs_have_a_timeout(wf: str, job_id: str, job: dict) -> Non
     assert "timeout-minutes" in job, f"{wf}:{job_id} has no timeout-minutes, so a hung build holds a runner for 6 hours"
 
 
+SWEEP_SCRIPT = "Remove-DockerArtifacts.ps1"
+MIN_SWEEP_HOURS = 12
+
+
+@pytest.mark.parametrize(("wf", "job_id", "job"), SELF_HOSTED, ids=SELF_HOSTED_IDS)
+def test_self_hosted_jobs_sweep_stale_ci_images_first(wf: str, job_id: str, job: dict) -> None:
+    """Cancelled or killed jobs leave their images on the shared daemon, so each job removes the old ones first."""
+    steps = job["steps"]
+    sweeps = [s for s in steps if SWEEP_SCRIPT in s.get("run", "")]
+    assert len(sweeps) == 1, f"{wf}:{job_id} needs one step that runs {SWEEP_SCRIPT} -TagLike ... -OlderThanHours"
+    (sweep,) = sweeps
+    # Right after checkout, before the job builds anything, and it must not fail the job
+    assert steps.index(sweep) == 1 and steps[0].get("uses", "").startswith("actions/checkout"), (
+        f"{wf}:{job_id} must sweep right after checkout"
+    )
+    assert sweep.get("continue-on-error") is True, f"{wf}:{job_id}'s sweep must not fail the job"
+    run = sweep["run"]
+    hours = re.search(r"-OlderThanHours\s+(\d+(?:\.\d+)?)", run)
+    assert hours and float(hours.group(1)) >= MIN_SWEEP_HOURS, (
+        f"{wf}:{job_id}'s sweep needs -OlderThanHours {MIN_SWEEP_HOURS} or more, so it never removes a concurrent job's images"
+    )
+    assert "-TagLike" in run and "-f" not in run.split(), f"{wf}:{job_id}'s sweep must pass -TagLike patterns"
+    # The patterns are this repo's CI naming only; never the published or base images
+    patterns = re.findall(r"'([^']+)'", run)
+    assert patterns, f"{wf}:{job_id}'s sweep has no patterns"
+    for pattern in patterns:
+        assert pattern.startswith(("windows-", "go-smoke-")), f"{wf}:{job_id}'s sweep pattern {pattern!r} is too broad"
+
+
 @pytest.mark.parametrize(("wf", "job_id", "uses"), ACTION_STEPS, ids=ACTION_STEP_IDS)
-def test_third_party_actions_are_pinned_to_a_commit(wf: str, job_id: str, uses: str) -> None:
-    if uses.split("/", 1)[0] in TRUSTED_ACTION_OWNERS:
-        return
-    assert re.search(r"@[0-9a-f]{40}$", uses), f"{wf}:{job_id} uses {uses}; pin third-party actions to a commit SHA"
+def test_actions_are_pinned_to_a_commit(wf: str, job_id: str, uses: str) -> None:
+    """ADR 0025: every action, GitHub's own included, is pinned to a full commit SHA, so a moved tag can't run new code."""
+    assert re.search(r"@[0-9a-f]{40}$", uses), (
+        f"{wf}:{job_id} uses {uses}; pin every action to a 40-character commit SHA"
+    )
+
+
+# Every non-local `uses:` line, steps and reusable-workflow calls alike, read from the text so the comment is visible
+USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
+USES_LINES = [
+    (path.name, number, match)
+    for path in workflow_paths()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+    if (match := USES_LINE.match(line)) and not match["ref"].startswith("./")
+]
+USES_LINE_IDS = [f"{wf}:{number}" for wf, number, _ in USES_LINES]
+
+
+@pytest.mark.parametrize(("wf", "number", "match"), USES_LINES, ids=USES_LINE_IDS)
+def test_pinned_actions_name_their_version_in_a_comment(wf: str, number: int, match: re.Match[str]) -> None:
+    assert re.search(r"@[0-9a-f]{40}$", match["ref"]), (
+        f"{wf}:{number} uses {match['ref']}; pin it to a 40-character commit SHA"
+    )
+    assert re.match(r"\s+#\s*v\d+(\.\d+)*", match["rest"]), (
+        f"{wf}:{number}: add the version after the SHA as a comment, for example `# v1.2.3`, so Dependabot and readers see it"
+    )
 
 
 def test_image_builds_only_run_through_the_reusable_workflow() -> None:
-    allowed = {REUSABLE_WORKFLOW, *DIRECT_DOCKER_WORKFLOWS}
+    allowed = {REUSABLE_WORKFLOW, *DIRECT_DOCKER_WORKFLOWS, *HOSTED_SCANNER_WORKFLOWS}
     direct = [f"{wf}:{job_id}" for wf, job_id, job in RUN_JOBS if wf not in allowed and runs_docker(job)]
     assert not direct, f"these jobs run docker directly instead of calling {REUSABLE_WORKFLOW_REF}: {direct}"
 
@@ -214,7 +275,23 @@ class TestReusableWorkflow:
             for s in reusable_job["steps"]
             if "docker build" in s.get("run", "") and "@buildArgs" in s.get("run", "")
         ]
-        assert image_builds and all("WINDOWS_VERSION=${{ matrix.windows-version }}" in b for b in image_builds)
+        assert image_builds and all("WINDOWS_VERSION=$env:MATRIX_WINDOWS_VERSION" in b for b in image_builds)
+
+    def test_build_isolation_comes_only_from_the_repository_variable(self, reusable_job: dict) -> None:
+        # ADR 0020: which Windows versions a host can build without Hyper-V is a fact about the host, so the
+        # isolation is a repository variable. Unset, the build has no --isolation and uses the daemon's default.
+        expression = normalize_expression(reusable_job["env"]["BUILD_ISOLATION"])
+        assert expression == (
+            "vars.WINDOWS_BUILD_ISOLATION && fromJSON(vars.WINDOWS_BUILD_ISOLATION)[matrix.windows-version] || ''"
+        )
+        (build,) = [s["run"] for s in reusable_job["steps"] if s.get("working-directory") == "${{ inputs.context }}"]
+        assert '"--isolation=$env:BUILD_ISOLATION"' in build
+        assert "if ($env:BUILD_ISOLATION) {" in build, "no --isolation unless the variable names this version"
+        assert "-notin 'process', 'hyperv'" in build, "reject anything but process and hyperv"
+        isolation_lines = [
+            line for s in reusable_job["steps"] for line in s.get("run", "").splitlines() if "--isolation" in line
+        ]
+        assert len(isolation_lines) == 1, f"only the image build takes an isolation: {isolation_lines}"
 
     def test_runs_the_image_smoke_test(self, reusable_job: dict) -> None:
         assert any(SMOKE_TEST in s.get("run", "") for s in reusable_job["steps"])
@@ -336,6 +413,12 @@ def test_refresh_runs_on_push_to_main_and_on_a_schedule() -> None:
     assert triggers.get("schedule"), f"{REFRESH_WORKFLOW} must keep its schedule for base image updates"
 
 
+def test_refresh_runs_when_nanoserver_base_is_published() -> None:
+    # ADR 0018: windows-nano-baseimages' nanoserver-base.yml sends this event type, so renaming it breaks the sender
+    triggers = workflows()[REFRESH_WORKFLOW]["on"]
+    assert (triggers.get("repository_dispatch") or {}).get("types") == ["nanoserver-base-published"]
+
+
 class TestVariantPublishing:
     def test_shared_workflow_takes_tag_prefix_and_also_plain_tags(self) -> None:
         inputs = workflows()[REUSABLE_WORKFLOW]["on"]["workflow_call"]["inputs"]
@@ -345,7 +428,11 @@ class TestVariantPublishing:
     def test_publish_step_prefixes_tags_for_variants(self) -> None:
         (job,) = jobs(workflows()[REUSABLE_WORKFLOW]).values()
         publish = next(s["run"] for s in job["steps"] if "docker push" in s.get("run", ""))
-        assert "inputs.tag-prefix" in publish and "inputs.also-plain-tags" in publish
+        # ADR 0025: inputs reach the script through the job's environment, never expanded into it
+        assert "$env:TAG_PREFIX" in publish and "$env:ALSO_PLAIN_TAGS" in publish
+        env = job["env"]
+        assert normalize_expression(env["TAG_PREFIX"]) == "inputs.tag-prefix"
+        assert normalize_expression(env["ALSO_PLAIN_TAGS"]) == "inputs.also-plain-tags"
 
     @pytest.mark.parametrize("name", ["build-args", "variant", "tag-prefix", "also-plain-tags"])
     def test_refresh_passes_every_variant_input_through(self, name: str) -> None:
@@ -414,3 +501,29 @@ class TestDocsSyncWorkflow:
         text = json.dumps(job)
         assert "Publish-DockerHubDocs.ps1" in text
         assert "docker push" not in text and "DELETE" not in text, f"{DOCS_SYNC_WORKFLOW} must not push or delete"
+
+
+class TestImageScan:
+    """ADR 0025: the published images are scanned from GitHub-hosted runners, with no secrets."""
+
+    def test_the_refresh_scans_what_it_published_without_secrets(self) -> None:
+        scan = jobs(workflows()[REFRESH_WORKFLOW])["scan"]
+        assert scan["uses"] == "./.github/workflows/scan-images.yml"
+        assert "secrets" not in scan, "the scan reads public images; it must not get the Docker Hub secrets"
+        assert "github.ref == 'refs/heads/main'" in scan["if"], "scan only what was published, and that is main"
+        assert set(scan["needs"]) >= {"refresh"}, "scan after the refresh has published"
+        assert scan["permissions"] == {"contents": "read", "security-events": "write"}
+
+    def test_a_scan_finding_cannot_fail_the_refresh_notification(self) -> None:
+        notify = jobs(workflows()[REFRESH_WORKFLOW])["notify"]
+        assert "scan" not in notify["needs"], "the refresh issue reports the refresh, not the scan"
+
+    def test_scan_images_is_callable_and_scheduled(self) -> None:
+        triggers = workflows()["scan-images.yml"]["on"]
+        assert {"workflow_call", "schedule", "workflow_dispatch", "pull_request"} <= set(triggers)
+        assert "pull_request_target" not in triggers
+
+    def test_scan_images_is_informational_on_pull_requests(self) -> None:
+        text = (WORKFLOWS_DIR / "scan-images.yml").read_text(encoding="utf-8")
+        assert "github.event_name == 'pull_request' && 'none' || 'high'" in text
+        assert "Informational on pull requests" in text, "the summary must say a pull request's run only reports"

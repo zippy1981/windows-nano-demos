@@ -55,7 +55,7 @@ jobs:
           echo "b03a9e90a1b1d4ee12ea8076a9533bd742f350234fceed9d87bbe0e23389a90a  out/reactos-0.4.17-dev-1340-gfaa2d03-src.tar.gz" | sha256sum -c -
           echo "37f8642188a949a109000c96522407ce7b515658b804569f717ac95e7051193b  out/reactos-bootcd-0.4.17-dev-1340-gfaa2d03-x64-msvc-win-dbg.7z" | sha256sum -c -
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reactos-release-files
           path: out/
@@ -74,7 +74,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: reactos-0.4.17-dev-1340-gfaa2d03
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: reactos-release-files
           path: out

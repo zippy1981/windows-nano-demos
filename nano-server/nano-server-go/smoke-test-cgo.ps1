@@ -4,7 +4,7 @@ Small cgo smoke test for a windows-nano-go image that has a C toolchain (see pla
 It checks CGO_ENABLED=1 and that CC runs, then builds and runs a Go program that calls a C function through import "C".
 The program prints a value computed in C, so a build that silently fell back to pure Go cannot pass.
 .EXAMPLE
-./nano-server/nano-server-go/smoke-test-cgo.ps1 -Image windows-nano-go:1.27.3-cgo-2025
+./nano-server/nano-server-go/smoke-test-cgo.ps1 -Image windows-nano-go:1.27.5-cgo-2025
 #>
 [CmdletBinding()]
 param(
@@ -33,7 +33,7 @@ try {
 FROM __IMAGE__
 WORKDIR C:/users/containeruser/hello
 RUN echo package main> main.go && echo /*>> main.go && echo static int add(int a, int b) { return a * 6 + b; }>> main.go && echo */>> main.go && echo import "C">> main.go && echo import "fmt">> main.go && echo func main() { fmt.Println("cgo says", C.add(7, 0)) }>> main.go && go mod init hello && go build -o hello.exe .
-'@.Replace('__IMAGE__', $Image) | docker build --memory 4g -t $helloImage -
+'@.Replace('__IMAGE__', $Image) | docker build --memory 4g --label "com.zippy1981.smoke-parent=$Image" -t $helloImage -
     if ($LASTEXITCODE) { throw "building the cgo hello world failed: $LASTEXITCODE" }
 
     $out = docker run --rm $helloImage "hello.exe"

@@ -1,6 +1,8 @@
 # 0015. The runner fleet and the artifact cache run under Docker Compose
 
-- Status: Proposed
+- Status: Accepted
+- Amended by: [0023](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md), as to where the compose files and the module live
+- Superseded in part by [0023](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md): the compose files, the module and the scripts that start the fleet moved to kothar-hq/windows-runner-fleet.
 - Date: 2026-11-06
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md), [0011](0011-repository-conventions-are-enforced-by-tests-in-ci.md), [0014](0014-artifact-cache-with-caddy-on-ltsc2025.md), [plan](../../plans/runner-fleet-compose.md)
 

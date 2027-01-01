@@ -40,13 +40,13 @@ RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
     (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
     for %h in (www.farmanager.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
 
-SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 ENV FAR_BUILD=6699 \
     FAR_DATE=20260614 \
     FAR_SHA256=0030e9bf36afded1fd0647fb105446a93c49ce15db32d554fad62146c0665063
-RUN curl.exe -fsSL -o C:\far.7z ('https://www.farmanager.com/files/Far30b' + ${env:FAR_BUILD} + '.x64.' + ${env:FAR_DATE} + '.7z'); \
-    if ($LASTEXITCODE) { throw ('far.7z download failed: ' + $LASTEXITCODE) }; \
-    if ((Get-FileHash C:\far.7z).Hash -ne ${env:FAR_SHA256}) { throw 'far.7z has the wrong SHA-256' }; \
+RUN curl.exe -fsSL -o C:\far.7z https://www.farmanager.com/files/Far30b%FAR_BUILD%.x64.%FAR_DATE%.7z
+
+SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+RUN if ((Get-FileHash C:\far.7z).Hash -ne ${env:FAR_SHA256}) { throw 'far.7z has the wrong SHA-256' }; \
     New-Item -ItemType Directory C:\far | Out-Null; \
     tar -xf C:\far.7z -C C:\far; \
     if ($LASTEXITCODE) { throw ('tar could not unpack far.7z: ' + $LASTEXITCODE) }

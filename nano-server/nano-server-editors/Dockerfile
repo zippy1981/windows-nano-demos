@@ -18,7 +18,7 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 # vcruntime140.dll and vcruntime140_1.dll, which the base image ships in System32.
 FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS fetch
 USER ContainerAdministrator
-# The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
+# The artifact cache's IP address (https://github.com/kothar-hq/windows-runner-fleet-images/tree/main/images/artifact-cache). CI sets it when it builds on the
 # runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
 # Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
 ARG CACHE_IP

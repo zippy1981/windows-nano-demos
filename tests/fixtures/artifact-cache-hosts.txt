@@ -1,0 +1,20 @@
+# The hosts the artifact cache serves, one per line: copied from the Caddyfile of kothar-hq/windows-runner-fleet-images
+# (images/artifact-cache/Caddyfile), which the cache is built from. Update both together.
+github.com
+codeload.github.com
+release-assets.githubusercontent.com
+objects.githubusercontent.com
+go.dev
+dl.google.com
+nodejs.org
+static.rust-lang.org
+windows.php.net
+downloads.php.net
+cdn.mysql.com
+download.docker.com
+www.7-zip.org
+aka.ms
+download.visualstudio.microsoft.com
+raw.githubusercontent.com
+getcomposer.org
+www.farmanager.com

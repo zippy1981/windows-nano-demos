@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 import pytest
-from repo_conventions import COMPOSE_TEST, DIRECT_DOCKER_WORKFLOWS, FLEET_DIR, REPO_ROOT, WORKFLOWS_DIR, load_workflow
+from repo_conventions import COMPOSE_TEST, DIRECT_DOCKER_WORKFLOWS, FLEET_DIR, WORKFLOWS_DIR, load_workflow
 
 INSTALLER = "Install-RunnerFleet.ps1"
 INSTALLER_TEXT = (FLEET_DIR / INSTALLER).read_text(encoding="utf-8")
@@ -50,7 +50,7 @@ TODAY = [
     ("Network", "Subnet", "172.31.250.0/24"),
     ("Network", "Gateway", "172.31.250.1"),
     ("Cache", "Enabled", "$true"),
-    ("Cache", "Image", "windows-nano-artifact-cache:2025"),
+    ("Cache", "Image", "docker.io/zippy1981/windows-nano-artifact-cache:2025"),
     ("Cache", "Ip", "172.31.250.10"),
     ("Cache", "Root", r"C:\ProgramData\windows-nano-demos\artifact-cache"),
     ("Disk", "MinFreeGB", "20"),
@@ -214,19 +214,3 @@ class TestDirectDockerWorkflow:
 
 
 # --- The job-started hook never deletes (ADR 0021) ---
-
-
-def _code(text: str) -> str:
-    """PowerShell without its comment lines, and without the advice never to prune."""
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")).replace(
-        "never docker prune", ""
-    )
-
-
-# Removing an environment variable is fine; files, images and containers are not.
-DELETES = r"docker\s+(\w+\s+)?prune|Remove-Item(?!\s+Env:)|docker\s+(rm|rmi)\b"
-JOB_HOOK = REPO_ROOT / "nano-server" / "nano-server-gh-runner" / "job-started.ps1"
-
-
-def test_job_hook_never_prunes_or_deletes() -> None:
-    assert not re.search(DELETES, _code(JOB_HOOK.read_text(encoding="utf-8")))

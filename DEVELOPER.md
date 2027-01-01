@@ -120,6 +120,7 @@ Two plans look at filling Nano Server's gaps with open-source builds of the miss
 | Which pinned downloads the binary scan covers, or fetch one the way `scan-binaries.yml` does (ADR 0025) | `uv run python scripts/binary_pins.py matrix` | `scan-binaries.yml`, `cicd-engineer` |
 | Which published images and tags the image scan covers, or how one splits at its base (ADR 0025) | `uv run python scripts/scan_images.py matrix` and `layers --image <name> --tag <tag> --out <dir>` | `scan-images.yml`, `cicd-engineer` |
 | Which Go release lines in the matrix need work (daily alert issue) | `uv run python scripts/go_releases.py` | `go-release-alert.yml` |
+| Which pinned tool versions have a newer release (monthly pin report issue) | `uv run python scripts/check_versions.py --outdated` | `pin-report.yml` |
 | Lint the workflows (pinned actionlint, downloaded once) | `uv run python scripts/actionlint.py` | `actionlint`, `workflow-author` |
 | Why containers won't build or run on this host | `./scripts/Test-ContainerHost.ps1` | `container-host-check`, `windows-host-doctor` |
 | Is there enough free space on Docker's data-root drive for the runner fleet (ADR 0021) | `./ci/runner-fleet/Test-FleetDiskSpace.ps1` | `cicd-engineer` |

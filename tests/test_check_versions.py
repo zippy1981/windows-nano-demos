@@ -213,3 +213,24 @@ def test_main_only_and_an_empty_result(repo: Path, capsys: pytest.CaptureFixture
 
 def test_main_fails_when_a_lookup_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cv.main([], lambda url, headers: (_ for _ in ()).throw(urllib.error.URLError("down")), repo) == 1
+
+
+def test_report_lists_only_pins_that_need_a_look(repo: Path, tmp_path: Path) -> None:
+    path = tmp_path / "pin-report.md"
+    assert cv.main(["--report", str(path)], fake_fetch, repo) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "SEVENZIP_VERSION | 26.05 | 26.06 | outdated" in text
+    assert "| current |" not in text
+
+
+def test_report_is_empty_when_every_pin_is_current(repo: Path, tmp_path: Path) -> None:
+    path = tmp_path / "pin-report.md"
+    assert cv.main(["--only", "MINGIT_VERSION", "--report", str(path)], fake_fetch, repo) == 0
+    assert path.read_text(encoding="utf-8") == ""
+
+
+def test_report_keeps_failed_lookups_and_the_run_still_fails(repo: Path, tmp_path: Path) -> None:
+    path = tmp_path / "pin-report.md"
+    down = lambda url, headers: (_ for _ in ()).throw(urllib.error.URLError("down"))
+    assert cv.main(["--report", str(path)], down, repo) == 1
+    assert "| error |" in path.read_text(encoding="utf-8")

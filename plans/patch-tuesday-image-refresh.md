@@ -68,8 +68,8 @@ Within a day of Microsoft publishing new nanoserver base images after Patch Tues
 
 ### Phase 6: Tool-version bumps (separate track)
 
-- [ ] **python-author**: Write `scripts/check_pins.py`, which reads the `ENV` blocks of every Dockerfile and compares the pins with upstream (`nodejs.org/dist/index.json`, `windows.php.net/downloads/releases/releases.json`, GitHub releases for micro, PowerShell, MinGit, the runner, and docker). It outputs JSON and Markdown. Accept: pytest (offline, mocked) and ruff clean.
-- [ ] **workflow-author**: Add `.github/workflows/pin-report.yml` on `ubuntu-latest`, monthly on the 20th (`0 7 20 * *`), away from Patch Tuesday. It opens or updates a `deps` issue with the report. Accept: one run produces the issue.
+- [x] **python-author** (done as `scripts/check_versions.py`): Write `scripts/check_pins.py`, which reads the `ENV` blocks of every Dockerfile and compares the pins with upstream (`nodejs.org/dist/index.json`, `windows.php.net/downloads/releases/releases.json`, GitHub releases for micro, PowerShell, MinGit, the runner, and docker). It outputs JSON and Markdown. Accept: pytest (offline, mocked) and ruff clean.
+- [x] **workflow-author**: Add `.github/workflows/pin-report.yml` on `ubuntu-latest`, monthly on the 20th (`0 7 20 * *`), away from Patch Tuesday. It opens or updates a `deps` issue with the report. Accept: one run produces the issue.
 - [ ] **windows-deps-updater**: Apply bumps from the issue in a PR, one PR per image. Per-image workflows test it, and the next refresh run publishes it after merge (`source-changed`). Accept: the first bump PR is merged and published with a new `-<git-sha7>` tag.
 
 ### Phase 7: Governance and docs

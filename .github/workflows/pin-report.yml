@@ -1,0 +1,80 @@
+# Monthly report of the tool versions pinned in the Dockerfiles that have a newer upstream release
+# (scripts/check_versions.py). One "Pin report" issue holds the current list: it is opened when a pin falls behind, gets
+# a comment when the list changes, and closes once every pin is current. Bumping a pin stays a reviewed pull request,
+# separate from base image refreshes (ADR 0007), so this workflow only reports.
+name: Pin report
+
+on:
+  schedule:
+    # The 20th, away from Patch Tuesday week (ADR 0007). Off the hour, so it doesn't queue behind other runs.
+    - cron: '23 7 20 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pin-report
+  cancel-in-progress: false
+
+env:
+  UV_PYTHON: '3.14'
+  UV_PYTHON_PREFERENCE: only-managed
+
+jobs:
+  report:
+    permissions:
+      contents: read
+      issues: write
+    # Reads public release pages and the repo only, no docker, so a GitHub-hosted runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Compare the pins with upstream
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failed=false
+          uv run python scripts/check_versions.py --outdated --report pin-report.md || failed=true
+          # A failed lookup is a row in the report. Without a report the script itself broke, so stop here.
+          test -f pin-report.md
+          cat pin-report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the pin report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create pin-report --color FBCA04 --description 'Pinned tool versions to bump' 2>/dev/null || true
+          issue=$(gh issue list --label pin-report --state open --json number --jq '.[0].number // empty')
+          if [ -s pin-report.md ]; then
+            if [ -z "$issue" ]; then
+              gh issue create --title 'Pin report' --label pin-report --body-file pin-report.md
+            else
+              current=$(gh issue view "$issue" --json body --jq .body)
+              # Comment only when the list changes
+              if [ "$current" != "$(cat pin-report.md)" ]; then
+                gh issue edit "$issue" --body-file pin-report.md
+                gh issue comment "$issue" --body "The list changed in $RUN_URL. The description has the current one."
+              fi
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Every pin is current: $RUN_URL"
+          fi
+
+      - name: Fail when a lookup failed
+        if: steps.check.outputs.failed == 'true'
+        run: |
+          echo "::error::Some versions couldn't be looked up. The report's error rows say which."
+          exit 1

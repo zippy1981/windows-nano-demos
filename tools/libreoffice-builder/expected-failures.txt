@@ -1,0 +1,4 @@
+extensions/source/activex/idl/so_activex.tlb
+ExternalProject/cppunit/build
+shell/source/win32/shlxthandler/res/shlxthdl_impl.rc
+shell/source/win32/spsupp/idl/spsupp.tlb

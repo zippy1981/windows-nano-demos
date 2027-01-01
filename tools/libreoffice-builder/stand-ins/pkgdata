@@ -1,0 +1,9 @@
+#!/bin/bash
+# Stands in for ICU's pkgdata, which can only write object files for the system it runs on. Runs in icu/source/data.
+set -e
+dat=$(ls "$PWD"/in/icudt*l.dat); n=$(basename "$dat" .dat); base=${n%l}; tools=$(dirname "$0"); L=$(cd ../lib && pwd)
+mkdir -p out/nano; export LD_LIBRARY_PATH=$tools/../lib:$tools/../stubdata:$tools/../tools/ctestfw
+"$tools/genccode" -a gcc-mingw64 -e "$base" -n "$base" -d out/nano "$dat" >/dev/null
+S=$(ls out/nano/*.[sS] | head -1); clang-19 --target=x86_64-pc-windows-msvc -c -x assembler "$S" -o out/nano/data.obj; rm "$S"
+/shims/link -nologo -dll -noentry -machine:x64 "-export:${base}_dat,DATA" "-out:$L/$base.dll" "-implib:$L/icudt.lib" out/nano/data.obj; rm out/nano/data.obj
+ls -l "$L/$base.dll" "$L/icudt.lib"

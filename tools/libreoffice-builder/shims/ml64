@@ -1,0 +1,5 @@
+#!/bin/bash
+# llvm-ml produces the same code as ml64 for LibreOffice's one x64 assembler file. It reads /lo/... as an option.
+args=()
+for a; do case "$a" in /[cC]p) continue ;; /*) [ -e "$a" ] && a=$(realpath --relative-to=. "$a") ;; esac; args+=("$a"); done
+exec llvm-ml-19 -m64 "${args[@]}"

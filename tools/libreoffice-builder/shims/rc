@@ -1,0 +1,5 @@
+#!/bin/bash
+# llvm-rc reads an absolute Linux path as a /option, so pass the input file as a relative path. Adds the SDK's headers.
+args=(); K=/opt/msvc/kits/10/include/10.0.26100.0
+for a; do case "$a" in /*) [ -e "$a" ] && a=$(realpath --relative-to=. "$a") ;; esac; args+=("$a"); done
+exec llvm-rc-19 /C 1252 -I$K/um -I$K/shared -I$K/ucrt "${args[@]}"

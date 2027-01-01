@@ -1,0 +1,23 @@
+#!/bin/bash
+# Stands in for nmake and MSBuild: compiles the bundled library in the current folder with clang-cl.
+set -e
+U=${PWD%%/UnpackedTarball/*}/UnpackedTarball; n=${PWD#$U/}; n=${n%%/*}; T=$U/$n; cd "$T"
+cc() { printf '%s\n' "${src[@]}" | xargs -P4 -I{} sh -c 'clang-cl /nologo /c /O2 /MD /Gy /w "$@" "/Fo'"$O"'/$(echo {} | tr / _).obj" {}' _ "$@"; }
+cm() { cmake -S . -B nanobuild -G Ninja -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=AMD64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/shims/clang-cl -DCMAKE_CXX_COMPILER=/shims/clang-cl \
+ -DCMAKE_LINKER=/shims/link -DCMAKE_AR=/shims/lib -DCMAKE_RC_COMPILER=/shims/rc -DCMAKE_MT=/usr/bin/llvm-mt-19 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL "$@" && cmake --build nanobuild -j4; }
+O=$T/nanoobj; rm -rf "$O"; mkdir -p "$O"
+case $n in
+lcms2) src=(src/*.c); cc -Iinclude -DCMS_DLL_BUILD -D_CRT_SECURE_NO_WARNINGS; mkdir -p bin; link /nologo /dll /out:bin/lcms2.dll /implib:bin/lcms2.lib "$O"/*.obj ;;
+argon2) src=(src/{argon2,core,encoding,opt,thread}.c src/blake2/blake2b.c); cc -Iinclude -D_CRT_SECURE_NO_WARNINGS; mkdir -p vs2015/build; link /nologo /dll /out:vs2015/build/Argon2OptDll.dll /implib:vs2015/build/Argon2OptDll.lib "$O"/*.obj ;;
+bzip2) src=(blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c); cc -DWIN32 -D_FILE_OFFSET_BITS=64; lib /nologo /out:libbz2.lib "$O"/*.obj ;;
+libtommath) src=(*.c); cc -I. -D_CRT_SECURE_NO_WARNINGS; lib /nologo /out:libtommath.lib "$O"/*.obj ;;
+libwebp) cm -DBUILD_SHARED_LIBS=OFF -DWEBP_BUILD_{ANIM_UTILS,CWEBP,DWEBP,GIF2WEBP,IMG2WEBP,VWEBP,WEBPINFO,WEBPMUX,EXTRAS}=OFF; mkdir -p output/lib; lib /nologo /out:output/lib/libwebp.lib $(find nanobuild -name '*.obj') ;;
+libxslt) /usr/bin/cmake --install $U/libxml2 --prefix $T/xml2inst >/dev/null; rm -rf nanobuild
+ cm -DBUILD_SHARED_LIBS=ON -DLIBXSLT_WITH_{PYTHON,TESTS,PROGRAMS,CRYPTO}=OFF -DCMAKE_PREFIX_PATH=$T/xml2inst -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH; mkdir -p win32/bin.msvc
+ cp $(find nanobuild -name 'lib*xslt*.dll' -o -name 'lib*xslt*.lib') win32/bin.msvc/; cp -n nanobuild/libxslt/xsltconfig.h libxslt/ || true; cp -n nanobuild/libexslt/exsltconfig.h libexslt/ || true; ls win32/bin.msvc ;;
+xmlsec) D=(-Iinclude -I$U/libxml2/include -I$U/libxml2 -DWIN32 -D_WINDOWS -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -DNDEBUG '-DPACKAGE="xmlsec"' -DXMLSEC_NO_FTP -DXMLSEC_NO_HTTP -DXMLSEC_NO_GOST -DXMLSEC_NO_GOST2012 -DXMLSEC_NO_XSLT=1 -DXMLSEC_DL_WIN32 -DXMLSEC_CRYPTO_MSCNG '-DXMLSEC_DEFAULT_CRYPTO="mscng"')
+ mkdir -p win32/binaries; X=$(find $U/libxml2 -name libxml2.lib | head -1)
+ src=(src/*.c); cc "${D[@]}"; link /nologo /dll /out:win32/binaries/libxmlsec.dll /implib:win32/binaries/libxmlsec.lib "$O"/*.obj "$X" bcrypt.lib ws2_32.lib
+ rm "$O"/*.obj; src=(src/mscng/*.c src/strings.c); cc "${D[@]}" -DIN_XMLSEC_CRYPTO -Isrc/mscng; link /nologo /dll /out:win32/binaries/libxmlsec-mscng.dll /implib:win32/binaries/libxmlsec-mscng.lib "$O"/*.obj win32/binaries/libxmlsec.lib "$X" kernel32.lib user32.lib crypt32.lib advapi32.lib bcrypt.lib ncrypt.lib ws2_32.lib ;;
+*) echo "nmake stand-in: no rule for $n"; exit 9 ;;
+esac

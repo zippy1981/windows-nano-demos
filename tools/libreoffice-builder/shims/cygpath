@@ -1,0 +1,4 @@
+#!/bin/sh
+# Paths need no conversion on Linux: print the last argument unchanged.
+for a; do last=$a; done
+case "$last" in -*) echo /usr/bin ;; *) printf '%s\n' "$last" ;; esac

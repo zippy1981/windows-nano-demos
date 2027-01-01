@@ -1,0 +1,6 @@
+#!/bin/bash
+# clang-cl for Windows x64. /winsysroot supplies the MSVC and SDK folders as system headers, so the -I options
+# LibreOffice adds for them are dropped: they would come before clang's own headers.
+args=()
+for a; do case "$a" in -I/opt/msvc/VC/*|-I/opt/msvc/kits/*) ;; *) args+=("$a") ;; esac; done
+exec clang-cl-19 --target=x86_64-pc-windows-msvc /winsysroot /opt/msvc -fuse-ld=lld -Wno-unused-command-line-argument -Xclang -ivfsoverlay -Xclang /opt/vfs.yaml "${args[@]}"

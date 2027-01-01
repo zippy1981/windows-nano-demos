@@ -7,10 +7,10 @@
 ## Steps
 
 - [x] **1. Baseline.** What the official build needs that Nano Server lacks ([baseline](../docs/libreoffice/baseline.md)), and reference conversions ([samples](../docs/libreoffice/samples/README.md)). Still open: the same check on the Collabora Office package.
-- [ ] **2. Linux builder.** Cross-build LibreOffice 26.8 for Windows in a Linux container on WSL, with clang-cl and lld-link. It works ([patches](../docs/libreoffice/patches)). Still open: a complete build from scratch, and the builder scripts in this repo.
+- [x] **2. Linux builder.** Cross-build LibreOffice 26.8 for Windows in a Linux container on WSL, with clang-cl and lld-link ([builder](../tools/libreoffice-builder/README.md), [patches](../docs/libreoffice/patches)).
 - [x] **3. Server Core builder, only if Linux fails.** Not needed.
-- [ ] **4. Start on Nano.** `soffice.com --version` on ltsc2025, one patch per blocking DLL.
-- [ ] **5. Convert.** One format at a time on ltsc2025, then ltsc2022 and ltsc2019, then in parallel.
+- [x] **4. Start on Nano.** One patch per blocking DLL.
+- [x] **5. Convert.** A build from scratch passes all 12 checks on ltsc2019, ltsc2022 and ltsc2025 (2026-12-25): the six conversions, five that must fail, and four at once. Each format was tested with one small sample.
 - [ ] **6. Ship.** `nano-server/nano-server-libreoffice`, with its workflow, README, ADR and smoke test.
 
 ## Decision log
@@ -30,3 +30,7 @@
 - **2026-12-24: header changes were not tracked in cross-builds.** The first builds could keep stale objects, so only a complete build from scratch counts as proof.
 - **2026-12-24: no upstream bug reports or patches written by an LLM.** [LibreOffice's AI policy](https://wiki.documentfoundation.org/Development/AI_policy) forbids it. The [findings](../docs/libreoffice/upstream-findings.md) are notes for a person to work from.
 - **2026-12-25: exit code 0 did not mean a clean exit.** Until this date every conversion wrote its file and then crashed while registering LibreOffice as an OLE server, and the crash ended with code 0. Failed conversions reported 0 too. Both causes get a patch, and the smoke test has to check failing conversions as well as good ones.
+- **2026-12-25: a build from scratch gives the same files as the step-by-step one** (3,408 files, 247 DLLs), so the patches are complete.
+- **2026-12-25: the builder ends with an error only for unexpected failures.** Four parts can't be built without Microsoft's tools. They are listed in a file, and anything else fails the build.
+- **2026-12-25: the builder runs by hand, not in CI.** It takes hours, and its image may not be published. The self-hosted runners are Windows containers, so they can't run it either.
+- **2026-12-28: the builder in this repo is proven.** A build with nothing but `tools/libreoffice-builder` gave the same list of 3,408 files, and passed the same 12 checks on the published `nanoserver-base` images for ltsc2019, ltsc2022 and ltsc2025. It needed no runtime files beyond those in the base image.

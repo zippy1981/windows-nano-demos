@@ -1,0 +1,7 @@
+#!/bin/bash
+# LibreOffice asks CMake for a Visual Studio project; build with Ninja and clang-cl instead
+case " $* " in *"Visual Studio"*) ;; *) exec /usr/bin/cmake "$@" ;; esac
+args=(); while [ $# -gt 0 ]; do case "$1" in -G|-A) shift ;; *) args+=("$1") ;; esac; shift; done
+D=$PWD; case "$PWD" in */curl) D=$PWD/lib ;; esac
+exec /usr/bin/cmake -G Ninja -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=AMD64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/shims/clang-cl -DCMAKE_CXX_COMPILER=/shims/clang-cl \
+ -DCMAKE_LINKER=/shims/link -DCMAKE_AR=/shims/lib -DCMAKE_RC_COMPILER=/shims/rc -DCMAKE_MT=/usr/bin/llvm-mt-19 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$D/Release" -DCMAKE_ARCHIVE_OUTPUT_DIRECTORY="$D/Release" "${args[@]}"

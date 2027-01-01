@@ -1,0 +1,3 @@
+#!/bin/sh
+for a; do last=$a; done
+exec llvm-nm-19 -g --defined-only "$last"

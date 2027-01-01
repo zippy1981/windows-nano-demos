@@ -29,3 +29,4 @@ These records explain why this repo is built the way it is. Each one covers a si
 | 0024 | [The runner image and the artifact cache are built in kothar-hq/windows-runner-fleet-images](0024-the-runner-image-and-the-artifact-cache-are-built-in-windows-runner-fleet-images.md) | Accepted | 2026-12-23 |
 | 0025 | [Scan the source, the binaries and the images](0025-scan-source-binaries-and-images.md) | Accepted | 2026-12-11 |
 | 0026 | [The shared adr-governance action checks the ADRs](0026-the-shared-adr-governance-action-checks-adrs.md) | Accepted | 2027-01-01 |
+| 9999 | [Throwaway proof](9999-throwaway-proof.md) | Proposed | 2027-01-01 |

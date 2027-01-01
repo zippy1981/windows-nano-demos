@@ -1,0 +1,31 @@
+From b16bdab2a920de29b946b29b889a4f707597d00a Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Mon, 28 Dec 2026 16:37:21 -0500
+Subject: [PATCH 6/6] wscript: load the type library from the running program
+
+It was loaded from wscript.exe, so cscript.exe did not work without it.
+---
+ programs/wscript/main.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/programs/wscript/main.c b/programs/wscript/main.c
+index 29ca42c..1187b0a 100644
+--- a/programs/wscript/main.c
++++ b/programs/wscript/main.c
+@@ -393,9 +393,12 @@ static HRESULT query_interface(REFIID riid, void **ppv)
+ static BOOL load_typelib(void)
+ {
+     ITypeLib *typelib;
++    WCHAR path[MAX_PATH];
+     HRESULT hres;
+ 
+-    hres = LoadTypeLib(L"wscript.exe", &typelib);
++    if(!GetModuleFileNameW(NULL, path, ARRAY_SIZE(path)))
++        return FALSE;
++    hres = LoadTypeLib(path, &typelib);
+     if(FAILED(hres))
+         return FALSE;
+ 
+-- 
+none
+

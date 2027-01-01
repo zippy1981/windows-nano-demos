@@ -11,6 +11,7 @@ on:
     # Every image workflow (the callers of build-windows-image.yml). tests/test_workflows.py keeps this list complete.
     workflows:
       - Antiword container
+      - Cscript container
       - Editors container
       - Far Manager container
       - Go container

@@ -1,4 +1,4 @@
-# Tests the runner fleet's Compose files (ADR 0015, plans/runner-fleet-compose.md): validates them, then starts the
+# Tests the pinned RunnerFleet release's Compose files on this host (ADR 0015, ADR 0023): validates them, then starts the
 # artifact cache and a runner connectivity check under a throwaway project on its own subnet, and removes it all.
 # The one workflow besides build-windows-image.yml that runs docker directly (DIRECT_DOCKER_WORKFLOWS in tests).
 name: Compose files
@@ -8,13 +8,11 @@ on:
     branches: [main]
     paths:
       - 'ci/runner-fleet/**'
-      - 'nano-server/nano-server-artifact-cache/**'
       - '.github/workflows/compose.yml'
   pull_request:
     branches: [main]
     paths:
       - 'ci/runner-fleet/**'
-      - 'nano-server/nano-server-artifact-cache/**'
       - '.github/workflows/compose.yml'
   workflow_dispatch:
 
@@ -36,7 +34,39 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Jobs that are cancelled or killed never reach their cleanup, which left artifact cache images from earlier runs
+      # on the shared daemon. This removes this repo's CI images older than 12 hours (never zippy1981/*, mcr.microsoft.com/*,
+      # the runner or the cache image in use, or anything a container uses). A failure here must not fail the job.
+      - name: Sweep stale CI images
+        continue-on-error: true
+        run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'windows-*:ci-*', 'go-smoke-*:*' -OlderThanHours 12
+
+      # The module lives in kothar-hq/windows-runner-fleet (ADR 0023). This downloads the release the installer pins and
+      # checks its SHA-256, or reuses a verified install; a mismatch fails the job.
+      # The repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 try another release without a commit: set
+      # both, from the release's SHA256SUMS. They're passed as -Version and -Sha256, which the installer validates, and
+      # the download is checked against that hash. Unset, they're empty and the installer's pins apply. They reach the
+      # script through env, not ${{ }} in the script, so a variable's value is never run as code.
+      - name: Install the pinned RunnerFleet module
+        env:
+          RUNNERFLEET_VERSION: ${{ vars.RUNNERFLEET_VERSION }}
+          RUNNERFLEET_SHA256: ${{ vars.RUNNERFLEET_SHA256 }}
+        run: |
+          $release = @{}
+          if ($env:RUNNERFLEET_VERSION -or $env:RUNNERFLEET_SHA256) {
+            if (-not ($env:RUNNERFLEET_VERSION -and $env:RUNNERFLEET_SHA256)) {
+              throw 'Set the repository variables RUNNERFLEET_VERSION and RUNNERFLEET_SHA256 together, or neither'
+            }
+            $release = @{ Version = $env:RUNNERFLEET_VERSION; Sha256 = $env:RUNNERFLEET_SHA256 }
+            "::warning title=RunnerFleet override::Installing RunnerFleet $env:RUNNERFLEET_VERSION from the repository variables, not the pinned release"
+          }
+          $module = ./ci/runner-fleet/Install-RunnerFleet.ps1 -Verbose @release
+          Import-Module $module -Force
+          "Using RunnerFleet $((Get-Module RunnerFleet).Version) from $module"
 
       - name: Install docker compose
         run: |
@@ -44,5 +74,22 @@ jobs:
           & $compose version
           "COMPOSE_EXE=$compose" >> $env:GITHUB_ENV
 
+      # The artifact cache is published from kothar-hq/windows-runner-fleet-images, so it's pulled here, not built
+      - name: Pull the artifact cache
+        run: |
+          docker pull --quiet docker.io/zippy1981/windows-nano-artifact-cache:2025
+          if ($LASTEXITCODE) { throw "pulling the artifact cache failed: $LASTEXITCODE" }
+
+      # The attempt number keeps a re-run's project apart from the attempt before it
       - name: Test the Compose files
-        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project 'ci-compose-${{ github.run_id }}'
+        env:
+          PROJECT: ci-compose-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT -CacheImage docker.io/zippy1981/windows-nano-artifact-cache:2025
+
+      # A cancelled job never reaches the script's own cleanup, and its network would keep the fixed subnet, failing
+      # every later run with HNS 0x1392. always() runs this step on cancellation too.
+      - name: Clean up the Compose test
+        if: always() && env.COMPOSE_EXE != ''
+        env:
+          PROJECT: ci-compose-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ./ci/runner-fleet/test-compose.ps1 -ComposeExe $env:COMPOSE_EXE -Project $env:PROJECT -CleanupOnly

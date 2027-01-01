@@ -1,6 +1,6 @@
 # Console text editors on Windows Nano Server
 
-Terminal text editors that run in a Nano Server container, so the dev images here can offer more than `micro`. This is phase 1 of [plans/console-editors.md](../../plans/console-editors.md):
+Terminal text editors that run in a Nano Server container, so the dev images here can offer more than Microsoft Edit. This is phase 1 of [plans/console-editors.md](../../plans/console-editors.md):
 
 | Editor | Version | Command | Notes |
 | --- | --- | --- | --- |

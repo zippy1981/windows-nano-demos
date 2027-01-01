@@ -71,7 +71,7 @@ $env:WINDOWS_VERSION=2022
 `WINDOWS_VERSION` can be 2019, 2022 or 2025. `build.cmd` passes `--memory 4g`, because Hyper-V's 1 GB default hangs builds. To build on a different base image, set `BASE_IMAGE` as well:
 
 ```cmd
-set BASE_IMAGE=zippy1981/nanoserver-base:ltsc2025-pwsh
+set BASE_IMAGE=zippy1981/nanoserver-base:ltsc2025-pwshlts
 build.cmd
 ```
 

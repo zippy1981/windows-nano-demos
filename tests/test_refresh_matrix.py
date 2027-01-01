@@ -124,7 +124,7 @@ class TestDiscovery:
 
     def test_uses_the_pwsh_base_for_powershell_images(self) -> None:
         powershell = next(s for s in rm.discover_images() if s.context == "nano-server/nano-server-powershell")
-        assert powershell.bases["2019"] == "zippy1981/nanoserver-base:ltsc2019-pwsh"
+        assert powershell.bases["2019"] == "zippy1981/nanoserver-base:ltsc2019-pwshlts"
 
 
 class TestRegistries:

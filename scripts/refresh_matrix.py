@@ -55,11 +55,11 @@ INDEX_TYPES = {
     "application/vnd.docker.distribution.manifest.list.v2+json",
 }
 # The base image's reference with ${WINDOWS_VERSION} in it: Microsoft's Nano Server or Server Core on MCR, or this
-# account's nanoserver-base (and its -pwsh variant) on Docker Hub (issue #71)
+# account's nanoserver-base (and its -pwshlts and -pwsh variants) on Docker Hub (issue #71)
 BASE_IMAGE_ARG = re.compile(
     r"^ARG BASE_IMAGE=(?P<reference>"
     r"mcr\.microsoft\.com/windows/(?:nanoserver|servercore):ltsc\$\{WINDOWS_VERSION\}-amd64"
-    r"|zippy1981/nanoserver-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwsh)?"
+    r"|zippy1981/nanoserver-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwsh(?:lts)?)?"
     r")\s*$",
     re.MULTILINE,
 )
@@ -89,7 +89,13 @@ def hub_not_published(status: int, body: bytes) -> bool:
 
 
 def http_fetch(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
-    request = urllib.request.Request(url, headers=headers)
+    # Docker Hub redirects blob downloads to a CDN that takes its own signed URL and answers 400 "Only one auth mechanism
+    # allowed" when an Authorization header comes along too. An unredirected header isn't sent to the redirect target,
+    # which is also right for a bearer token: it belongs to the registry.
+    request = urllib.request.Request(url, headers={k: v for k, v in headers.items() if k.lower() != "authorization"})
+    for name, value in headers.items():
+        if name.lower() == "authorization":
+            request.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read()

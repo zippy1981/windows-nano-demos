@@ -37,6 +37,16 @@ git diff --name-only --diff-filter=U   # files still in conflict
 
   Pinning `sha` makes the merge fail if someone pushed after the checks ran. Never pass `bypass_rules`.
 
+  It merges **every open PR below `<n>` in the stack too**. To merge only the bottom PR, call it on the bottom PR. Check `gh api repos/<owner>/<repo>/pulls/<n> --jq .stack` (`position` 1 is the bottom) first. The call returns `pending` with a `uuid`. Confirm with `gh api .../pulls/<n>/merge-async/<uuid>` (`merged`, `enqueued` or `failed`).
+- **After lower PRs are squash-merged,** the upper branch still carries their original commits, and GitHub shows it as conflicting. Don't merge `main` into it. Rebuild it from only its own commits, then retarget it:
+
+  ```bash
+  git checkout -B <branch> origin/main && git cherry-pick <own-commit>...
+  git push --force-with-lease=<branch>:<old-sha> origin <branch> && gh pr edit <n> --base main
+  ```
+
+  A workflow whose `pull_request` trigger has `branches: [main]` doesn't run on a PR into another branch. Start it with `gh workflow run <file> --ref <branch>` if you need its result before retargeting.
+
 ## Merging
 
 - Merge only when every check on the current head commit has passed (`gh pr checks <n>`), and only when the user asked for it. Never use `--admin`.

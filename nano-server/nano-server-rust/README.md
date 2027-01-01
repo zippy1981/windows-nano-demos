@@ -1,6 +1,6 @@
 # Rust development windows nano server container
 
-Rust, cargo, git (MinGit) and the micro text editor on Windows nano server.
+Rust, cargo and git (MinGit) on Windows nano server.
 
 `cargo new hello && cd hello && cargo run` works inside the container.
 
@@ -15,7 +15,6 @@ Crates that link against MSVC-only libraries won't build here.
 - `RUSTUP_HOME` is `C:\rust\rustup`
 - `CARGO_HOME` is `C:\rust\cargo`, and `C:\rust\cargo\bin` is on the path
 - MinGit is in `C:\Program Files\MinGit`
-- micro is in `C:\Program Files\micro-<version>`
 
 ## Building
 

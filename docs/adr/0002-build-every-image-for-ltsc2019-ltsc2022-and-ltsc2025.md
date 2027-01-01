@@ -1,6 +1,7 @@
 # 0002. Build every image for ltsc2019, ltsc2022, and ltsc2025
 
-- Status: Accepted, amended by [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md) (default is now 2025)
+- Status: Accepted
+- Amended by: [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md) (default is now 2025)
 - Date: 2026-11-04
 - Deciders: Justin Dearing
 - Related: [`.github/workflows/gh-runner-container.yml`](../../.github/workflows/gh-runner-container.yml), [0005](0005-tagging-scheme-for-windows-images.md)

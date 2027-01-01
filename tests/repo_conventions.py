@@ -24,15 +24,13 @@ DEFAULT_WINDOWS_VERSION = "2025"
 # ADR 0008 exceptions: images whose workflow overrides the shared matrix with `windows-versions`, and exactly the
 # versions they build. Every entry needs a reason in the image README.
 # None today: MySQL builds ltsc2019 again since its smoke test waits for the server properly (issue #44).
-WINDOWS_VERSION_EXCEPTIONS: dict[str, list[str]] = {
-    # ADR 0014: the artifact cache only runs on the ltsc2025 runner host
-    "nano-server/nano-server-artifact-cache": ["2025"],
-}
-# ADR 0017: Nano Server images build on zippy1981/nanoserver-base (-pwsh when they run PowerShell), and Server Core
+WINDOWS_VERSION_EXCEPTIONS: dict[str, list[str]] = {}
+# ADR 0017: Nano Server images build on zippy1981/nanoserver-base (-pwshlts, PowerShell's LTS line, when they run
+# PowerShell: 7.7 can't start a nested pwsh on Nano Server, PowerShell/PowerShell#28635), and Server Core
 # images on Microsoft's Server Core. The named group is the base's family, which picks the image's directory (ADR 0012).
 BASE_IMAGE_ARG = re.compile(
     r"^ARG BASE_IMAGE=(?:"
-    r"zippy1981/(?P<nano>nanoserver)-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwsh)?"
+    r"zippy1981/(?P<nano>nanoserver)-base:ltsc\$\{WINDOWS_VERSION\}(?:-pwshlts)?"
     r"|mcr\.microsoft\.com/windows/(?P<core>servercore):ltsc\$\{WINDOWS_VERSION\}-amd64"
     r")$"
 )
@@ -56,12 +54,13 @@ SMOKE_TEST = "smoke-test.ps1"
 FLEET_DIR = REPO_ROOT / "ci" / "runner-fleet"
 COMPOSE_TEST = "test-compose.ps1"
 DIRECT_DOCKER_WORKFLOWS = {"compose.yml"}
+# ADR 0025: security scanners run as Linux containers on GitHub-hosted runners, never on the self-hosted ones. They use
+# `docker run` for their pinned scanner images but build no Windows image.
+HOSTED_SCANNER_WORKFLOWS = {"scan-source.yml", "scan-binaries.yml", "scan-images.yml"}
 # ADR 0012: each image lives in the directory for the base of its final stage, as <dir>/<dir>-<name>, and is
 # published as the matching Docker Hub name, windows-<prefix>-<name>
 IMAGE_PARENTS = {"nano-server": "nanoserver", "server-core": "servercore"}
 HUB_PREFIXES = {"nano-server": "windows-nano-", "server-core": "windows-servercore-"}
-# ADR 0011: actions owned by these accounts may use version tags; everything else is pinned to a commit
-TRUSTED_ACTION_OWNERS = {"actions"}
 
 # Issue #71: never pipe a download into tar. libarchive on Windows silently drops the first ~64 KB of a zip it reads
 # from a pipe and exits 0 (zippy1981/windows-nano-baseimages#8); Windows' own tar skipped files the same way. Download

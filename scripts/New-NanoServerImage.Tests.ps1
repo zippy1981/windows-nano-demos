@@ -337,13 +337,6 @@ Describe 'New-NanoServerImage existing image patterns' {
             Archive = 'MinGit-%MINGIT_BUILD%-64-bit.zip'
         }
         @{
-            Label = 'micro editor for Go'
-            Image = 'go'
-            Name = 'micro-go'
-            Url = 'https://github.com/micro-editor/micro/releases/download/v%MICROEDITOR_VERSION%/micro-%MICROEDITOR_VERSION%-win64.zip'
-            Archive = 'micro-%MICROEDITOR_VERSION%-win64.zip'
-        }
-        @{
             Label = 'llvm-mingw for Go'
             Image = 'go'
             Name = 'llvm-mingw'
@@ -384,27 +377,6 @@ Describe 'New-NanoServerImage existing image patterns' {
             Name = 'mysql'
             Url = 'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-%MYSQL_VERSION%-winx64.zip'
             Archive = 'mysql-%MYSQL_VERSION%-winx64.zip'
-        }
-        @{
-            Label = 'Docker CLI'
-            Image = 'gh-runner'
-            Name = 'docker-cli'
-            Url = 'https://download.docker.com/win/static/stable/x86_64/docker-%DOCKER_VERSION%.zip'
-            Archive = 'docker-%DOCKER_VERSION%.zip'
-        }
-        @{
-            Label = 'GitHub Actions runner'
-            Image = 'gh-runner'
-            Name = 'actions-runner'
-            Url = 'https://github.com/actions/runner/releases/download/v%RUNNER_VERSION%/actions-runner-win-x64-%RUNNER_VERSION%.zip'
-            Archive = 'actions-runner-win-x64-%RUNNER_VERSION%.zip'
-        }
-        @{
-            Label = 'busybox MinGit for the runner'
-            Image = 'gh-runner'
-            Name = 'mingit-busybox'
-            Url = 'https://github.com/git-for-windows/git/releases/download/%MINGIT_TAG%/MinGit-%MINGIT_VERSION%-busybox-64-bit.zip'
-            Archive = 'MinGit-%MINGIT_VERSION%-busybox-64-bit.zip'
         }
         @{
             Label = 'FAR'

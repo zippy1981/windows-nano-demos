@@ -24,6 +24,8 @@ It checks the OS build, the Docker engine and isolation, the Containers and Hype
 Investigate only the rows that warn or fail, and the symptom the caller reported:
 
 - **Feature rows that need elevation:** say so. Don't guess the state.
+- **Layer-store errors, a full disk, or a stuck prune** (`hcsshim::ActivateLayer`, `ImportLayer`, `failed to detach VHD`, "prune already running"): follow the `host-storage-recovery` skill. It covers the read-only checks, restarting Docker between jobs, and recreating only the artifact cache.
+- **Anything that needs administrator rights** (`Restart-Service`, `hcsdiag`, `vssadmin`, `handle.exe` on other processes): this session isn't elevated, and unelevated `handle.exe` reports "No matching handles found" even when files are open. Give the user the elevated command, wrapped for their bash `!` prefix: `! pwsh -NoProfile -Command "Start-Process pwsh -Verb RunAs -Wait -ArgumentList '-NoProfile','-File','<script>'"`. Have the script write a report you can read back.
 - **The host reaches the download hosts but a build can't:** test from inside a container, for example `docker run --rm zippy1981/nanoserver-base:ltsc2025 curl.exe -sI https://github.com`. A failure there is container DNS or a proxy.
 - **A failure the script doesn't cover:** read the failing build step (the `local-image-check` skill prints it) and check the specific cause, such as a base image that isn't pulled or a daemon that is out of memory.
 

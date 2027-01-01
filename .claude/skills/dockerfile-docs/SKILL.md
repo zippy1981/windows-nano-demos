@@ -12,13 +12,13 @@ Each Dockerfile explains itself, so you don't need the README to build it. `test
 The file starts with a comment block, before the first `ARG`:
 
 ```dockerfile
-# windows-nano-go: Go, MinGit and the micro editor on Nano Server. CI builds the three newest Go releases.
+# windows-nano-go: Go and MinGit on Nano Server. CI builds the three newest Go releases.
 # Docker Hub categories: languages-and-frameworks, developer-tools
 #
 # (optional) Anything a builder must know first, such as a base-image exception for one Windows version.
 #
 # Build from this folder (build.cmd does the same, and also tags zippy1981/windows-nano-go):
-#   docker build --memory 4g --build-arg WINDOWS_VERSION=2022 --build-arg GO_VERSION=1.26.10 -t windows-nano-go:2022 .
+#   docker build --memory 4g --build-arg WINDOWS_VERSION=2022 --build-arg GO_VERSION=1.26.12 -t windows-nano-go:2022 .
 # Each build argument is described where it is declared below.
 ```
 
@@ -50,6 +50,8 @@ ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
 ```
 
 - Use the standard `WINDOWS_VERSION` and `BASE_IMAGE` wording above. For Server Core images, say Server Core and use the servercore example.
+- Before a Server Core stage, check whether a Nano Server Feature on Demand supplies the files (ltsc2025 only; windows-nano-baseimages ADR 0013, DEVELOPER.md).
+- A Server Core stage in a nano-server image has a `Server Core needed: <reason>` comment directly above its `FROM`; plain download and hash stages use `zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts` instead (ADR 0017).
 - An explanation that belongs with the argument, such as why Far needs Server Core, goes in the same comment block, ending with the `Set with` line.
 - A repeated `ARG NAME` inside a later stage only brings the value into that stage, so it needs no comment.
 - Tool versions pinned with `ENV`, not `ARG`, aren't build arguments. Comment them where it helps, but the test doesn't require it.

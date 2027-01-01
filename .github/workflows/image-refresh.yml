@@ -47,12 +47,13 @@ jobs:
     outputs:
       matrix: ${{ steps.detect.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # source-changed compares the published revision label with each folder's history
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install
         run: uv sync --locked
@@ -88,6 +89,19 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # Scan what was just published (docs/adr/0025). A separate job, so a finding never fails or blocks the refresh, and
+  # it scans only the images the refresh rebuilt. Hosted runners only; scan-images.yml reads Docker Hub.
+  scan:
+    needs: [detect, refresh]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.refresh.result != 'skipped' }}
+    permissions:
+      contents: read
+      # scan-images.yml uploads its findings to code scanning
+      security-events: write
+    uses: ./.github/workflows/scan-images.yml
+    with:
+      images: ${{ toJSON(fromJSON(needs.detect.outputs.matrix).*.image) }}
 
   notify:
     needs: [detect, refresh]

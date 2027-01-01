@@ -92,7 +92,11 @@ The root README uses shields.io badges such as `https://img.shields.io/docker/im
 
 3. **Push only tested images**, with the ADR 0005 tags. Windows base layers are "foreign layers" that Docker Hub doesn't store, and pulls fetch them from MCR, so don't treat skipped base layers as an error.
 4. **New repositories:** the first push of a repository creates it, with the account's default visibility. Check the result with "List the account's repositories" above.
-5. **Deleting tags or changing a repository's description or visibility** goes through the Hub API (`https://hub.docker.com/v2/repositories/zippy1981/<image>/tags/<tag>/` with `DELETE`) and needs a login token from `POST https://hub.docker.com/v2/users/login`. Confirm each tag with the user before deleting anything, never delete the moving `:<ver>` tags, and prefer deleting only immutable `:<ver>-<os-build>-<sha7>` tags from failed experiments.
+5. **Adding a tag to an image that is already published** (for example a version tag such as `ltsc2022-pwsh7.6.9`, pointing at an existing `...-<sha7>` tag). This host has no `docker buildx`, so `imagetools create` isn't available. Pull, tag and push instead. Every layer is already on Hub, so the push only writes a manifest.
+   - Before tagging, check what you claim. For example, run the image and read the version (`docker run --rm <src> pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'`; ltsc2019 needs `--isolation=hyperv` on this host).
+   - After pushing, check that each new tag's `Docker-Content-Digest` (a `HEAD` request on `/v2/<repo>/manifests/<tag>`, as in "Read an image's labels and digest") equals its source tag's.
+   - Remove your local tags afterwards with `docker rmi --no-prune`.
+6. **Deleting tags or changing a repository's description or visibility** goes through the Hub API (`https://hub.docker.com/v2/repositories/zippy1981/<image>/tags/<tag>/` with `DELETE`) and needs a login token from `POST https://hub.docker.com/v2/users/login`. Confirm each tag with the user before deleting anything, never delete the moving `:<ver>` tags, and prefer deleting only immutable `:<ver>-<os-build>-<sha7>` tags from failed experiments.
 
 ## Related
 

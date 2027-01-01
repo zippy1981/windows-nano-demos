@@ -1,6 +1,7 @@
 # 0011. Repository conventions are enforced by tests in CI
 
 - Status: Accepted
+- Amended by [0025](0025-scan-source-binaries-and-images.md): every action, GitHub's own included, is pinned to a commit SHA.
 - Date: 2026-11-04
 - Deciders: Justin Dearing
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md), [0010](0010-python-tooling-uses-uv-with-the-python-version-from-uv-python.md)
@@ -21,7 +22,7 @@ A pytest suite under `tests/`, run with uv as described in [0010](0010-python-to
   - has a `smoke-test.ps1`
   - follows [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md): `ARG WINDOWS_VERSION=2025`, the `BASE_IMAGE` argument and a final `FROM ${BASE_IMAGE}`
   - has a `build.cmd` that defaults to 2025 and forwards `BASE_IMAGE`
-- **Actions:** third-party actions are pinned to a commit SHA. Actions owned by GitHub (`actions/*`) may use a version tag.
+- **Actions:** every action is pinned to a commit SHA, with its version in a comment (amended by 0025; it first allowed version tags for `actions/*`).
 
 ## Consequences
 

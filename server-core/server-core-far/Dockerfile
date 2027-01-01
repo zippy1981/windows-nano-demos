@@ -15,7 +15,7 @@ ARG WINDOWS_VERSION=2025
 # Set with --build-arg BASE_IMAGE=mcr.microsoft.com/windows/servercore:ltsc2022-amd64.
 ARG BASE_IMAGE=mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64
 
-# Download Far, check its SHA-256 and unpack it in one nanoserver-base stage. The -pwsh tag has PowerShell for
+# Download Far, check its SHA-256 and unpack it in one nanoserver-base stage. The -pwshlts tag has PowerShell for
 # Get-FileHash (Nano Server has no certutil; the shell is pwsh, not powershell), and tar is the base's bsdtar 3.8.11: C:\tools\bin comes first on PATH
 # and holds bsdtar as tar.exe, ahead of System32's tar.exe. Far ships only as .7z and .msi, and System32's tar can't
 # read the .7z (LZMA with BCJ2), but bsdtar can (ADR 0017), so neither Server Core nor a 7-Zip download is needed
@@ -24,7 +24,22 @@ ARG BASE_IMAGE=mcr.microsoft.com/windows/servercore:ltsc${WINDOWS_VERSION}-amd64
 # tar is forbidden (tests/test_no_tar_from_pipe.py).
 # FAR_BUILD and FAR_DATE identify the stable build listed on https://www.farmanager.com/download.php, which publishes
 # no checksums: FAR_SHA256 was computed from that download. Update all three together.
-FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts AS fetch
+USER ContainerAdministrator
+# The artifact cache's IP address (https://github.com/kothar-hq/windows-runner-fleet-images/tree/main/images/artifact-cache). CI sets it when it builds on the
+# runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
+# Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
+ARG CACHE_IP
+# Where curl finds the .curlrc that sends it to the cache. A build argument, not ENV, so it never reaches the image.
+# Set with --build-arg CURL_HOME=C:\curl-cache.
+ARG CURL_HOME="C:\\curl-cache"
+# With CACHE_IP: trust the cache's root CA, skip the revocation check its CA can't answer, and resolve the hosts this
+# image downloads from to the cache. They must be hosts the cache's Caddyfile serves (tests/test_artifact_cache_builds.py).
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (www.farmanager.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+
 SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 ENV FAR_BUILD=6699 \
     FAR_DATE=20260614 \

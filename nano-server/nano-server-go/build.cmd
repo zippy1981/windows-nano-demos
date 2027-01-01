@@ -1,7 +1,7 @@
 @echo off
 setlocal
 if "%WINDOWS_VERSION%"=="" set WINDOWS_VERSION=2025
-rem Go, MinGit and micro need no host DLLs. Stage any future ones into .\system32 here.
+rem Go and MinGit need no host DLLs. Stage any future ones into .\system32 here.
 set BASE_IMAGE_ARG=
 if not "%BASE_IMAGE%"=="" set BASE_IMAGE_ARG=--build-arg BASE_IMAGE=%BASE_IMAGE%
 rem GO_VERSION is optional (issue #20). Unset builds the Dockerfile's default, the newest Go.

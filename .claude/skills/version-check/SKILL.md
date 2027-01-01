@@ -13,6 +13,8 @@ uv run python scripts/check_versions.py --only NODE_VERSION,PHP_VERSION
 uv run python scripts/check_versions.py --json         # for scripting
 ```
 
+The `Pin report` workflow runs the first command on the 20th of each month and keeps its result in one issue labelled `pin-report` (ADR 0007).
+
 Set `GH_TOKEN` (for example `GH_TOKEN=$(gh auth token)`) so the GitHub lookups aren't rate limited.
 
 Each row is `Dockerfile | pin | current | latest | status | note`:

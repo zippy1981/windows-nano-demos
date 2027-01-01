@@ -2,7 +2,10 @@
 reading release indexes (Node's index.json alone is hundreds of KB). Each upstream is fetched once, here, and only the
 answer is printed.
 
-    uv run python scripts/check_versions.py [--outdated] [--json] [--only NODE_VERSION,PHP_VERSION]
+    uv run python scripts/check_versions.py [--outdated] [--json] [--only NODE_VERSION,PHP_VERSION] [--report pin-report.md]
+
+--report also writes the rows that aren't current to a file, as the body of the monthly pin report issue
+(.github/workflows/pin-report.yml, ADR 0007). The file is empty when every pin is current.
 
 A pin is any `<NAME>_VERSION=<value>` in an ENV or ARG line, except WINDOWS_VERSION. The RunnerFleet module's pin
 (ci/runner-fleet/Install-RunnerFleet.ps1, ADR 0023) is checked too. Every pin needs an entry in SOURCES; tests/test_check_versions.py fails when a Dockerfile adds one that doesn't have it.
@@ -231,15 +234,31 @@ def table(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def report(rows: list[Row]) -> str:
+    """The pin report issue's body, or nothing when every pin is current."""
+    behind = [row for row in rows if row.status != "current"]
+    if not behind:
+        return ""
+    return (
+        "These pinned tool versions need a look. Bump them in one pull request per image, separately from base image "
+        "refreshes ([ADR 0007](../blob/main/docs/adr/0007-separate-tool-version-bumps-from-base-image-refreshes.md)). "
+        "The `windows-deps-updater` agent does it. A row with the status `error` means the lookup failed, so that pin "
+        "may be outdated too.\n\n" + table(behind) + "\n"
+    )
+
+
 def main(argv: list[str] | None = None, fetch: Fetch = http_get, root: Path = REPO_ROOT) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--outdated", action="store_true", help="only rows that aren't current")
     parser.add_argument("--json", action="store_true", help="JSON instead of a Markdown table")
     parser.add_argument("--only", default="", help="comma-separated pin names")
+    parser.add_argument("--report", type=Path, help="also write the rows that aren't current here, as an issue body")
     args = parser.parse_args(argv)
     only = {name for name in args.only.split(",") if name}
     pins = [pin for pin in find_pins(root) if not only or pin.name in only]
     rows = check(pins, fetch)
+    if args.report:
+        args.report.write_text(report(rows), encoding="utf-8")
     if args.outdated:
         rows = [row for row in rows if row.status != "current"]
     print(json.dumps([asdict(row) for row in rows], indent=2) if args.json else table(rows))

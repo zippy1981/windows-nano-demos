@@ -38,5 +38,6 @@ Windows container images (nanoserver, with servercore where needed), built and t
 - **Branch from `origin/main` in a worktree** (`git worktree add ../wt-<name> -b <branch> origin/main`). The main checkout belongs to the user.
 - **Commits** end with the attribution trailers the session gives you. PR bodies end with the Claude Code line.
 - **CI status:** use the `repo-status` and `ci-triage` skills, or the `ci-watcher` agent, instead of polling or reading whole logs.
+- **ADRs:** an accepted ADR is frozen, so change a decision with a new one that supersedes or amends it. `Proposed` can't merge into `main`. The `ADR governance` workflow checks both (ADR 0026).
 - **Conflicts, stacks and merges:** follow the `pr-shepherd` skill. Merge only when the user asked and every check on the head commit passed. Never use `--admin`.
 - **Parallel agents:** at most about 3 at once. Use haiku for watching and fixing, sonnet for implementing, and opus for design and security review ([.claude/agents/README.md](.claude/agents/README.md)).

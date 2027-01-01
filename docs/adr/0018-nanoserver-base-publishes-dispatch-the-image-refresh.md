@@ -1,6 +1,6 @@
 # 0018. Publishing nanoserver-base dispatches the image refresh
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Related: [0004](0004-rebuild-all-images-on-base-image-digest-change.md), [0006](0006-publish-to-docker-hub-only-from-main-via-scheduled-workflow.md), [0017](0017-nano-server-images-build-on-zippy1981-nanoserver-base.md), [#77](https://github.com/zippy1981/windows-nano-demos/issues/77), [#71](https://github.com/zippy1981/windows-nano-demos/issues/71)
 

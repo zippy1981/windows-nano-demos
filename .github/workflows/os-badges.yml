@@ -11,10 +11,8 @@ on:
     # Every image workflow (the callers of build-windows-image.yml). tests/test_workflows.py keeps this list complete.
     workflows:
       - Antiword container
-      - Artifact cache container
       - Editors container
       - Far Manager container
-      - GitHub runner container
       - Go container
       - MySQL container
       - PHP container

@@ -1,6 +1,6 @@
 # 0023. The runner fleet module lives in kothar-hq/windows-runner-fleet and is consumed as a pinned release
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0006](0006-publish-to-docker-hub-only-from-main-via-scheduled-workflow.md), [0015](0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [0021](0021-runners-check-free-disk-space-before-every-job.md), [0022](0022-the-runner-fleet-module-is-configured-per-owner.md), [plan](../../plans/runner-fleet-module-to-kothar-hq.md)
 

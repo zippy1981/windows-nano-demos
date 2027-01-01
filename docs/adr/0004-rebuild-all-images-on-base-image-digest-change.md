@@ -1,6 +1,6 @@
 # 0004. Rebuild all images on base-image digest change
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-04
 - Deciders: Justin Dearing
 - Related: [Patch Tuesday plan](../../plans/patch-tuesday-image-refresh.md), [0005](0005-tagging-scheme-for-windows-images.md), [0006](0006-publish-to-docker-hub-only-from-main-via-scheduled-workflow.md)

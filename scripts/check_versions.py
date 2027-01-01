@@ -24,8 +24,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IMAGE_ROOTS = ("nano-server", "server-core")
 # WINDOWS_VERSION is the base image (image-refresh.yml); PHP_VS_VERSION is the toolset the PHP row's note names
+# REACTOS_VERSION is not an upstream version: it names a nightly build that Fetch-Reactos.ps1 pins by commit and hash
 # ANTIWORD_VERSION has no upstream releases to check (0.37 dates from 2005)
-IGNORED_PINS = {"WINDOWS_VERSION", "PHP_VS_VERSION", "ANTIWORD_VERSION"}
+IGNORED_PINS = {"WINDOWS_VERSION", "PHP_VS_VERSION", "ANTIWORD_VERSION", "REACTOS_VERSION"}
 PIN = re.compile(r"\b(?P<name>[A-Z][A-Z0-9_]*_VERSION)=(?P<value>\"[^\"]*\"|[^\s\"\\]+)")
 # The RunnerFleet release this repository runs: the installer's -Version default
 RUNNERFLEET_INSTALLER = "ci/runner-fleet/Install-RunnerFleet.ps1"
@@ -64,6 +65,12 @@ SOURCES: dict[str, tuple[str, str, str]] = {
     "OPENSSH_VERSION": ("github", "PowerShell/Win32-OpenSSH", ""),
     "STACKABLE_ODBC_VERSION": ("github", "stackabletech/stackable-odbc-sqlite", ""),
     "FAR_VERSION": ("far", "", "stable build; set FAR_BUILD and FAR_DATE as shown"),
+    "POWERSHELL_VERSION": ("github", "PowerShell/PowerShell", ""),
+    "WINE_VERSION": (
+        "index",
+        'https://dl.winehq.org/wine/source/|href="(\\d+\\.0)/"',
+        "newest stable series; also update the pins in fetch-wine.ps1",
+    ),
     "RUNNERFLEET_VERSION": (
         "github",
         "kothar-hq/windows-runner-fleet",

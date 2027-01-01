@@ -7,9 +7,13 @@ on:
   workflow_call:
     inputs:
       context:
-        description: Image folder, which is the docker build context and holds smoke-test.ps1
+        description: Image folder, which holds the Dockerfile and smoke-test.ps1, and is the build context unless build-context is set
         type: string
         required: true
+      build-context:
+        description: Docker build context, for an image whose Dockerfile copies files from outside its folder. Defaults to context.
+        type: string
+        default: ''
       image:
         description: Image name, for example windows-nano-php. Published as zippy1981/<image>.
         type: string
@@ -70,6 +74,7 @@ jobs:
       EXTRA_BUILD_ARGS: ${{ inputs.build-args }}
       # The caller's inputs and the matrix leg reach scripts through the environment, never expanded into run: text
       IMAGE_CONTEXT: ${{ inputs.context }}
+      BUILD_CONTEXT: ${{ inputs.build-context }}
       IMAGE_NAME: ${{ inputs.image }}
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       ALSO_PLAIN_TAGS: ${{ inputs.also-plain-tags }}
@@ -137,7 +142,9 @@ jobs:
           # The output is tee'd to a file as it streams, so a failure can be summarised (Write-BuildFailure.ps1). 2>&1
           # because docker writes some progress to stderr; ForEach-Object turns those error records back into text.
           $log = Join-Path $env:RUNNER_TEMP 'docker-build.log'
-          docker build --memory 4g @hostArgs @buildArgs -t $env:IMAGE . 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+          # build-context is relative to the repository root; the Dockerfile is always the one in the image's folder
+          $buildContext = $env:BUILD_CONTEXT ? (Join-Path $env:GITHUB_WORKSPACE $env:BUILD_CONTEXT) : '.'
+          docker build --memory 4g @hostArgs @buildArgs -f Dockerfile -t $env:IMAGE $buildContext 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           if ($code) {
             & "$env:GITHUB_WORKSPACE/scripts/Write-BuildFailure.ps1" -Kind build -LogPath $log -ExitCode $code -Label "ltsc$env:MATRIX_WINDOWS_VERSION"

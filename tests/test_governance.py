@@ -1,5 +1,5 @@
 """The mechanical half of the governance audit (.claude/agents/governance.md): agent definitions and their README
-table, the skills and agents the playbooks name, and image READMEs. ADRs have their own check (ADR 0026). With these in CI, the
+table, the skills and agents the playbooks name, the ADR index, and image READMEs. With these in CI, the
 governance-scan skill hands the auditor only the failures, and the auditor spends its effort on judgement.
 """
 
@@ -15,6 +15,7 @@ from repo_conventions import REPO_ROOT
 
 AGENTS = REPO_ROOT / ".claude" / "agents"
 SKILL_ROOTS = (REPO_ROOT / ".claude" / "skills", REPO_ROOT / ".agents" / "skills")
+ADR_DIR = REPO_ROOT / "docs" / "adr"
 MODELS = {"haiku", "sonnet", "opus"}
 # Reviewers and auditors can't change anything (.claude/agents/README.md, "How tools were chosen")
 READ_ONLY_AGENTS = {"governance", "windows-dockerfile-reviewer"}
@@ -91,6 +92,40 @@ def test_reviewers_cannot_change_files(name: str) -> None:
 
 def test_readme_lists_no_agent_that_does_not_exist() -> None:
     assert set(readme_rows()) <= agent_names()
+
+
+def adr_files() -> list[Path]:
+    return sorted(ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md"))
+
+
+def adr_index() -> dict[str, tuple[str, str]]:
+    """File name -> (number, status) from docs/adr/README.md."""
+    rows = {}
+    for line in (ADR_DIR / "README.md").read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\| (\d{4}) \| \[[^\]]+\]\(([^)]+)\) \| ([^|]+) \|", line)
+        if match:
+            rows[match[2]] = (match[1], match[3].strip())
+    return rows
+
+
+@pytest.mark.parametrize("path", adr_files(), ids=lambda path: path.name[:4])
+def test_adr_is_indexed_with_its_status(path: Path) -> None:
+    index = adr_index()
+    assert path.name in index, f"add {path.name} to docs/adr/README.md"
+    number, status = index[path.name]
+    assert number == path.name[:4]
+    declared = re.search(r"^- Status: (\w+)", path.read_text(encoding="utf-8"), re.MULTILINE)
+    assert declared, f"{path.name} has no '- Status:' line"
+    assert status.split()[0] == declared[1], f"docs/adr/README.md says {status}, {path.name} says {declared[1]}"
+
+
+def test_adr_index_links_only_existing_records() -> None:
+    assert {name for name in adr_index() if not (ADR_DIR / name).is_file()} == set()
+
+
+def test_adr_numbers_are_unique() -> None:
+    numbers = [path.name[:4] for path in adr_files()]
+    assert len(numbers) == len(set(numbers))
 
 
 def image_folders() -> list[Path]:

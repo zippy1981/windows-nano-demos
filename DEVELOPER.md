@@ -32,6 +32,14 @@ List `C:\Windows\System32` in both base images for the same Windows version and 
 
 ### 4. Copy the missing pieces from a Server Core build stage
 
+Use a Server Core stage only for this, for running an MSI or installer, or for something proven not to work on Nano Server. Build and fetch stages that only download, hash-check or unzip default to `zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwshlts`, which has pwsh, curl, bsdtar and jq and saves a 5.6 GB pull. A Server Core stage in a `nano-server` image needs a `Server Core needed: <reason>` comment directly above its `FROM`; `tests/test_servercore_stages.py` enforces it (ADR 0017).
+
+Nano Server Features on Demand are the first thing to check before reaching for Server Core: `dism /Online /NoRestart /Add-Capability /CapabilityName:Microsoft.NanoServer.<name>~~~~` as ContainerAdministrator on ltsc2025 (exit 3010 is success; a new container completes it; verify `State : Installed`), see windows-nano-baseimages ADR 0013. FoDs exist only on ltsc2025 (ltsc2019 and ltsc2022 have no `dism`), so a stage for those versions still needs Server Core. Tested on ltsc2025: `CommandLine.Utilities` gives robocopy, find, fc, where, tree, makecab and similar; `OpenSSH.Server` and `OpenSSH.Client` give stock OpenSSH under `System32OpenSSH`; none of those gives `whoami.exe` or the ODBC Driver Manager.
+
+`Expand-Archive` crashes pwsh silently (exit 255) on the ltsc2019 and ltsc2022 `-pwsh` bases, so unpack zips with `tar.exe -xf <file> -C <dir>` and check `$LASTEXITCODE`.
+
+Nano Server can't run 32-bit executables (no WoW64). A tool that exits with `0xC0000135` may be i386 rather than missing a DLL, so check its PE machine type (`0x14C` is 32-bit) before blaming DLLs. `7zr.exe` is 32-bit; the 64-bit `7za.exe` from the 7-Zip extra package runs, and the base's bsdtar unpacks that .7z.
+
 If only a few DLLs are missing, take them from a Server Core stage of the **same Windows version** and `COPY --from=` them into the Nano Server image. Never copy them from the build host. CI runs inside a container that can't see the host's files, and the host's DLLs belong to a different Windows build. Build stages are covered in [Microsoft's container base image docs](https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-base-images). The final image is still Nano Server.
 
 This works when the missing DLLs are self-contained. It fails when they pull in more and more of the desktop: each copied DLL needs others, and eventually `0xC0000139` shows that a core Nano Server DLL is smaller than the Server Core one the copied DLLs expect.
@@ -57,7 +65,7 @@ When steps 1 to 5 don't produce a working Nano Server image, set the image's def
 | Image | Missing on Nano Server | How we found it | Fix |
 | --- | --- | --- | --- |
 | PHP ([README](nano-server/nano-server-php/README.md)) | `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` | PHP and its extensions import the Visual C++ runtime. | Server Core doesn't ship it either. A Server Core stage used to install the [VC++ redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and copy the three DLLs. Now the base image ships them ([windows-nano-baseimages#14](https://github.com/zippy1981/windows-nano-baseimages/issues/14), ADR 0017). |
-| PHP | `where.exe` | The smoke test's `where micro` failed. | `where.exe` used to be copied from the Server Core stage. Now the smoke test runs `micro -version` instead, so nothing needs `where.exe` (#71). |
+| PHP | `where.exe` | The smoke test's `where micro` failed. | `where.exe` used to be copied from the Server Core stage. Now the smoke test runs the tools by name, so nothing needs `where.exe` (#71). |
 | SSH ([README](nano-server/nano-server-ssh/README.md)) | `netapi32.dll`, `whoami.exe` | `sshd.exe`, `sshd-session.exe` and `ssh.exe` exited with `0xC0000135`, and their imports include `netapi32.dll`. | Both are copied from a Server Core stage of the same version. [Win32-OpenSSH](https://github.com/PowerShell/Win32-OpenSSH) then runs, as a LocalSystem service so it can create user tokens. |
 | MySQL ([draft PR #33](https://github.com/zippy1981/windows-nano-demos/pull/33)) | The same three VC++ runtime DLLs, plus `icacls.exe` | `mysqld` imports the Visual C++ runtime. The entrypoint's `icacls` call failed because Nano Server has no `icacls`. | The base image's runtime DLLs, as for PHP. `icacls` turned out not to be needed, because a folder created under `C:` is already writable by ContainerUser. MySQL 8.4 runs as ContainerUser on ltsc2019, ltsc2022 and ltsc2025. |
 | Caddy artifact cache ([PR #31](https://github.com/zippy1981/windows-nano-demos/pull/31)) | `certutil.exe` and `certoc.exe` | Neither exists on Nano Server ltsc2025. | The cache's root CA is imported by writing the certificate to the registry, under `HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT`. |
@@ -109,9 +117,33 @@ Two plans look at filling Nano Server's gaps with open-source builds of the miss
 | Start a new image folder | `./scripts/New-NanoServerImage.ps1 -Name <name> -Url <artifact-url>` | `image-scaffolder`, `windows-demo-scaffolder` |
 | Build and smoke-test one image as CI does, then clean up | `uv run python scripts/local_image_check.py <folder> --version 2025` | `local-image-check`, `windows-container-builder` |
 | Which pinned tool versions are behind upstream | `uv run python scripts/check_versions.py --outdated` | `version-check`, `windows-deps-updater` |
+| Which pinned downloads the binary scan covers, or fetch one the way `scan-binaries.yml` does (ADR 0025) | `uv run python scripts/binary_pins.py matrix` | `scan-binaries.yml`, `cicd-engineer` |
+| Which published images and tags the image scan covers, or how one splits at its base (ADR 0025) | `uv run python scripts/scan_images.py matrix` and `layers --image <name> --tag <tag> --out <dir>` | `scan-images.yml`, `cicd-engineer` |
+| Which Go release lines in the matrix need work (daily alert issue) | `uv run python scripts/go_releases.py` | `go-release-alert.yml` |
 | Lint the workflows (pinned actionlint, downloaded once) | `uv run python scripts/actionlint.py` | `actionlint`, `workflow-author` |
 | Why containers won't build or run on this host | `./scripts/Test-ContainerHost.ps1` | `container-host-check`, `windows-host-doctor` |
+| Is there enough free space on Docker's data-root drive for the runner fleet (ADR 0021) | `./ci/runner-fleet/Test-FleetDiskSpace.ps1` | `cicd-engineer` |
+| Install the pinned RunnerFleet module, checked against its SHA-256 (ADR 0023; the module lives in [kothar-hq/windows-runner-fleet](https://github.com/kothar-hq/windows-runner-fleet)) | `./ci/runner-fleet/Install-RunnerFleet.ps1` | `cicd-engineer` |
 | The mechanical part of a governance audit | `uv run pytest -q --tb=line` | `governance-scan`, `governance` |
+
+### Reading a failed build
+
+When `docker build` or a smoke test fails in `build-windows-image.yml`, the step prints one annotation, so the failure shows on the run's summary page and the PR checks without opening the log:
+
+```text
+docker build failed (ltsc2022): Step 8/18 : RUN $zip = 'C:\pandoc.zip'; curl.exe ... failed with exit code 255 (0xFF). The shell (pwsh or cmd) died without printing an error. ...
+```
+
+- **The step** is the Dockerfile instruction that failed, from Docker's `Step N/M :` line, cut to a readable length.
+- **The exit code** is the one in Docker's `returned a non-zero code: N` line, in decimal and hex. `docker build` itself only ever exits 1. A negative decimal such as -1073741515 is the same NTSTATUS as `0xC0000135`.
+- **The hint** comes from `scripts/exit-code-hints.json`: 255 (the shell died silently, for example `Expand-Archive` on the ltsc2019 and ltsc2022 `-pwsh` bases; extract with tar), `0xC0000135` (DLL not found, or a 32-bit exe on Nano), `0xC0000139` (entry point not found), `0xC0000142` (DLL init failed), `0xC0000409` and `0xC0000005`. Add a row there when you learn a new cause; the workflow and `ci_triage.py` both read it.
+- **The step summary** repeats it with the last 20 lines of output, without the "Pulling fs layer" and "Already exists" noise.
+
+A failed smoke test is annotated with the message its script threw, and the exit code if it ended in a failing native command.
+
+`scripts/Write-BuildFailure.ps1` does the work; `build-windows-image.yml` tees the build output to a file and calls it. To see what it would print for a log you have, run `./scripts/Write-BuildFailure.ps1 -Kind build -LogPath build.log -ExitCode 1 -SummaryPath out.md`.
+
+To triage a run from your terminal, use `uv run python scripts/ci_triage.py --run <id>`. It shows the same step and decoded code. When the latest attempt of a run is still running, or passed after a re-run, it says so and triages the most recent earlier attempt that failed ("attempt 3 in progress with no failed jobs; attempt 2 failed: ...").
 
 ### Scaffolding a new image
 
@@ -136,6 +168,12 @@ Warnings fail the check too. Fix a finding, or suppress it in the code with `[Di
 
 ```pwsh
 docker run --rm -v "${PWD}:C:\src" -w C:\src windows-nano-powershell:2025 pwsh -File scripts/Invoke-RepoScriptAnalyzer.ps1
+```
+
+The same workflow's `pester` job runs every tracked `*.Tests.ps1` file with Pester 5.9.1 on a GitHub-hosted Windows runner, through `scripts/Invoke-RepoPester.ps1`. Tests mock docker, gh, curl and the disk, so they never need a docker daemon. Run them locally with:
+
+```pwsh
+./scripts/Invoke-RepoPester.ps1
 ```
 
 ## Pre-commit hooks

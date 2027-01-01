@@ -45,8 +45,7 @@ Read excerpts with Grep rather than whole files wherever a pattern answers the q
 ### Plans and ADRs
 
 - Every `Decisions` entry in `plans/*.md` that says an ADR is needed has a matching file in `docs/adr/`.
-- Every Accepted ADR is reflected in the code. For example, an ADR on tagging should match the tags in workflows. Flag ADRs the code contradicts, and Proposed ADRs whose work has landed.
-- `docs/adr/README.md` lists every ADR with its current status, and numbering has no gaps.
+- Every Accepted ADR is reflected in the code. For example, an ADR on tagging should match the tags in workflows. Flag ADRs the code contradicts, and ones whose work never landed and has no issue or plan.
 
 ### Docs
 

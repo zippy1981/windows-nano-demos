@@ -1,0 +1,27 @@
+# Keep workflow actions, the markdownlint-cli lockfile and the Python dev dependencies current; Dependabot opens pull
+# requests, which go through the same required checks (docs/adr/0025).
+# Workflows pin actions by commit SHA with the version in a comment; Dependabot updates both.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week after a release before proposing it, so a compromised or broken release has time to be noticed and
+    # pulled first. Security updates aren't delayed.
+    cooldown:
+      default-days: 7
+  # The markdownlint-cli the markdownlint check installs with npm ci
+  - package-ecosystem: npm
+    directory: /tools/markdownlint
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  # pyproject.toml and uv.lock: pytest, PyYAML and the other Python dependencies (ADR 0010)
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

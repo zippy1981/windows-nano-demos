@@ -1,0 +1,27 @@
+From 847f690b7d28c4432368720d49dd54b5376d3b72 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:28 -0500
+Subject: [PATCH 13/27] liblangtag: use an existing va_copy variant when
+ cross-compiling for Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/liblangtag/ExternalProject_liblangtag.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/external/liblangtag/ExternalProject_liblangtag.mk b/external/liblangtag/ExternalProject_liblangtag.mk
+index 27d0a8bcaa3..534cb82d0a1 100644
+--- a/external/liblangtag/ExternalProject_liblangtag.mk
++++ b/external/liblangtag/ExternalProject_liblangtag.mk
+@@ -30,7 +30,7 @@ $(call gb_ExternalProject_get_state_target,liblangtag,build):
+ 		CFLAGS='$(CFLAGS) -pthread \
+ 			$(call gb_ExternalProject_get_build_flags,liblangtag)' \
+ 		$(gb_CONFIGURE_PLATFORMS) \
+-		$(if $(CROSS_COMPILING),$(if $(filter WNT,$(OS)),"lt_cv_c99_vsnprintf=yes" "ac_cv_va_copy=yes","ac_cv_va_copy=no")) \
++		$(if $(CROSS_COMPILING),$(if $(filter WNT,$(OS)),"lt_cv_c99_vsnprintf=yes" "ac_cv_va_copy=C99","ac_cv_va_copy=no")) \
+ 		LIBXML2_CFLAGS="$(LIBXML_CFLAGS)" \
+ 		LIBXML2_LIBS="$(LIBXML_LIBS)" \
+ 		$(if $(filter MACOSX,$(OS)),--prefix=/@.__________________________________________________URELIB) \
+-- 
+2.53.0
+

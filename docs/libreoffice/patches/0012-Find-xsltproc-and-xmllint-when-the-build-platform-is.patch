@@ -1,0 +1,36 @@
+From bfc943b290a006adcbf8c0d85cefba11e884c9fb Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:28 -0500
+Subject: [PATCH 12/27] Find xsltproc and xmllint when the build platform isn't
+ Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ RepositoryExternal.mk | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/RepositoryExternal.mk b/RepositoryExternal.mk
+index 4440b22c3f4..131d6578a86 100644
+--- a/RepositoryExternal.mk
++++ b/RepositoryExternal.mk
+@@ -4226,7 +4226,7 @@ gb_ExternalExecutable__register_xmllint :=
+ else # ! SYSTEM_LIBXML_FOR_BUILD
+ 
+ define gb_ExternalExecutable__register_xmllint
+-$(call gb_ExternalExecutable_set_internal,xmllint,$(WORKDIR_FOR_BUILD)/UnpackedTarball/libxml2/$(if $(filter MSC,$(COM)),$(if $(MSVC_USE_DEBUG_RUNTIME),Debug,Release))/xmllint$(gb_Executable_EXT_for_build),libxml2)
++$(call gb_ExternalExecutable_set_internal,xmllint,$(WORKDIR_FOR_BUILD)/UnpackedTarball/libxml2/$(if $(and $(filter MSC,$(COM)),$(filter WNT,$(OS_FOR_BUILD))),$(if $(MSVC_USE_DEBUG_RUNTIME),Debug,Release))/xmllint$(gb_Executable_EXT_for_build),libxml2)
+ $(call gb_ExternalExecutable_add_dependencies,xmllint,\
+ 	$(if $(filter WNT,$(OS)),$(call gb_Package_get_target,icu_ure)) \
+ 	$(call gb_Package_get_target,libxml2) \
+@@ -4243,7 +4243,7 @@ gb_ExternalExecutable__register_xsltproc :=
+ else # ! SYSTEM_LIBXSLT_FOR_BUILD
+ 
+ define gb_ExternalExecutable__register_xsltproc
+-$(call gb_ExternalExecutable_set_internal,xsltproc,$(WORKDIR_FOR_BUILD)/UnpackedTarball/libxslt/$(if $(filter MSC,$(COM)),win32/bin.msvc,xsltproc)/xsltproc$(gb_Executable_EXT_for_build),libxslt)
++$(call gb_ExternalExecutable_set_internal,xsltproc,$(WORKDIR_FOR_BUILD)/UnpackedTarball/libxslt/$(if $(filter WNT,$(OS_FOR_BUILD)),$(if $(filter MSC,$(COM)),win32/bin.msvc,xsltproc),xsltproc)/xsltproc$(gb_Executable_EXT_for_build),libxslt)
+ $(call gb_ExternalExecutable_add_dependencies,xsltproc,\
+ 	$(if $(filter WNT,$(OS)),$(call gb_Package_get_target,icu_ure)) \
+ 	$(call gb_Package_get_target,libxml2) \
+-- 
+2.53.0
+

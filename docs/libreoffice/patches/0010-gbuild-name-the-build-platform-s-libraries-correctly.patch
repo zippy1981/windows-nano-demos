@@ -1,0 +1,30 @@
+From 136f6534bced6b3700cac1a39be924d358302a78 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:27 -0500
+Subject: [PATCH 10/27] gbuild: name the build platform's libraries correctly
+ when it isn't Windows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ RepositoryFixes.mk | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/RepositoryFixes.mk b/RepositoryFixes.mk
+index 4cacbbce35b..f404471cd24 100644
+--- a/RepositoryFixes.mk
++++ b/RepositoryFixes.mk
+@@ -103,6 +103,11 @@ gb_Library_FILENAMES += $(foreach lib,$(gb_Library_LIBLIBFILENAMES),$(lib):lib$(
+ endif # ifeq ($(OS),WNT)
+ 
+ gb_Executable_FILENAMES_FOR_BUILD := $(subst $(gb_Executable_EXT),$(gb_Executable_EXT_for_build),$(gb_Executable_FILENAMES))
++ifeq ($(OS)-$(filter WNT,$(OS_FOR_BUILD)),WNT-)
++# foo:foolo.dll -> foo:libfoolo.so
++gb_Library_FILENAMES_FOR_BUILD := $(subst :,:lib,$(patsubst %$(gb_Library_DLLEXT),%$(gb_Library_PLAINEXT_FOR_BUILD),$(gb_Library_FILENAMES)))
++else
+ gb_Library_FILENAMES_FOR_BUILD := $(subst $(gb_Library_PLAINEXT),$(gb_Library_PLAINEXT_FOR_BUILD),$(gb_Library_FILENAMES))
++endif
+ 
+ # vim: set noet sw=4 ts=4:
+-- 
+2.53.0
+

@@ -1,0 +1,58 @@
+From 54a3f37bdb085a77ee3c07ebf1df73df520301f0 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:30 -0500
+Subject: [PATCH 16/27] svidl: let the generated file choose between const and
+ constexpr
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ idl/source/objects/object.cxx | 25 +++++++++++++------------
+ 1 file changed, 13 insertions(+), 12 deletions(-)
+
+diff --git a/idl/source/objects/object.cxx b/idl/source/objects/object.cxx
+index c9d70933323..a662c09774c 100644
+--- a/idl/source/objects/object.cxx
++++ b/idl/source/objects/object.cxx
+@@ -269,12 +269,12 @@ void SvMetaClass::WriteSfx( SvIdlDataBase & rBase, SvStream & rOutStm )
+         return;
+     }
+     // write parameter array
+-    rOutStm.WriteOString("static ");
+-#if defined(_MSC_VER)
+-    rOutStm.WriteOString("const");
+-#else
+-    rOutStm.WriteOString("constexpr");
+-#endif
++    // The compiler of the generated file decides, not the one that built this tool: they differ in a cross-build
++    rOutStm.WriteOString("#if defined(_MSC_VER)") << endl;
++    rOutStm.WriteOString("static const") << endl;
++    rOutStm.WriteOString("#else") << endl;
++    rOutStm.WriteOString("static constexpr") << endl;
++    rOutStm.WriteOString("#endif") << endl;
+     rOutStm.WriteOString(" SfxFormalArgument a").WriteOString(GetName()).WriteOString("Args_Impl[] =") << endl;
+     rOutStm.WriteChar('{') << endl;
+ 
+@@ -310,13 +310,14 @@ void SvMetaClass::WriteSfx( SvIdlDataBase & rBase, SvStream & rOutStm )
+     rOutStm << endl;
+ 
+     // write slotmap
+-    rOutStm.WriteOString("static ");
+-#if defined(_MSC_VER)
++    // const for MSVC,
+     // otherwise linker error of: unresolved external symbol "struct SfxType0 const aSfxVoidItem_Impl"
+-    rOutStm.WriteOString("const");
+-#else
+-    rOutStm.WriteOString("constexpr");
+-#endif
++    // The compiler of the generated file decides, not the one that built this tool: they differ in a cross-build
++    rOutStm.WriteOString("#if defined(_MSC_VER)") << endl;
++    rOutStm.WriteOString("static const") << endl;
++    rOutStm.WriteOString("#else") << endl;
++    rOutStm.WriteOString("static constexpr") << endl;
++    rOutStm.WriteOString("#endif") << endl;
+     rOutStm.WriteOString(" SfxSlot a").WriteOString(GetName())
+         .WriteOString("Slots_Impl[").WriteOString(OString::number(nSlotCount == 0 ? 1 : nSlotCount)).WriteOString("] =") << endl;
+     rOutStm.WriteChar( '{' ) << endl;
+-- 
+2.53.0
+

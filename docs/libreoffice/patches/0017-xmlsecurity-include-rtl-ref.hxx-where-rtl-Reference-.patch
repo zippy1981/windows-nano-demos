@@ -1,0 +1,26 @@
+From 531e8948d8401a9d57cd0708b5cab5cc10f8cf54 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:30 -0500
+Subject: [PATCH 17/27] xmlsecurity: include rtl/ref.hxx where rtl::Reference
+ is used
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ xmlsecurity/source/xmlsec/mscrypt/xmlsignature_mscryptimpl.cxx | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/xmlsecurity/source/xmlsec/mscrypt/xmlsignature_mscryptimpl.cxx b/xmlsecurity/source/xmlsec/mscrypt/xmlsignature_mscryptimpl.cxx
+index 414b57e05c8..312bfbd1e49 100644
+--- a/xmlsecurity/source/xmlsec/mscrypt/xmlsignature_mscryptimpl.cxx
++++ b/xmlsecurity/source/xmlsec/mscrypt/xmlsignature_mscryptimpl.cxx
+@@ -19,6 +19,7 @@
+ 
+ #include <sal/config.h>
+ #include <sal/log.hxx>
++#include <rtl/ref.hxx>
+ #include <rtl/uuid.h>
+ 
+ #include <xmlsec/xmldsig.h>
+-- 
+2.53.0
+

@@ -1,0 +1,177 @@
+From 26918c72c86127516aad0a56ab1d621672606c4d Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:22 -0500
+Subject: [PATCH 01/27] configure: allow cross-compiling for Windows from Linux
+ with clang-cl
+
+Add --with-msvc-root, which names a directory holding the Visual C++
+tools and the Windows SDK, so that configure doesn't need the Windows
+registry, vswhere.exe or a runnable cl.exe.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ configure.ac | 57 ++++++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 46 insertions(+), 11 deletions(-)
+
+diff --git a/configure.ac b/configure.ac
+index 7e0513e8c9f..dd4ba1c201a 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -1999,6 +1999,12 @@ AC_ARG_ENABLE(gen,
+          Per default auto-enabled when X11 is used.]),
+ ,test "${test_gen}" = no -o "${enable_gen+set}" = set || enable_gen=yes)
+ 
++AC_ARG_WITH(msvc-root,
++    AS_HELP_STRING([--with-msvc-root=<absolute path>],
++        [When cross-compiling for Windows from another OS: the directory that holds the
++         Visual C++ tools (VC/Tools/MSVC) and the Windows SDK (kits/10).]),
++,)
++
+ AC_ARG_ENABLE(headless,
+     AS_HELP_STRING([--enable-headless],
+         [Enable headless plugin (svp) even on macOS or Windows.]),
+@@ -4245,6 +4251,18 @@ reg_get_value()
+     # Return value: $regvalue
+     unset regvalue
+ 
++    if test -n "$with_msvc_root"; then
++        # No registry: answer the few queries that matter from the directory given
++        case "$2/$3" in
++        *"/Microsoft SDKs/Windows/v10.0/InstallationFolder")
++            regvalue="$with_msvc_root/kits/10/" ;;
++        *"/Microsoft SDKs/Windows/v10.0/ProductVersion")
++            regvalue=$(ls "$with_msvc_root/kits/10/Include" | sort -V | tail -1)
++            regvalue=${regvalue%.0} ;;
++        esac
++        return
++    fi
++
+     if test "$build_os" = "wsl"; then
+         regvalue=$($WSL_LO_HELPER --read-registry $1 "$2/$3" 2>/dev/null)
+         return
+@@ -4367,7 +4385,7 @@ if test -n "$WIN_MULTI_ARCH" -a -n "$WIN_OTHER_ARCH"; then
+ fi
+ 
+ 
+-if test "$build_cpu" != "$host_cpu" -o "$DISABLE_DYNLOADING" = TRUE; then
++if test "$build_cpu" != "$host_cpu" -o "$DISABLE_DYNLOADING" = TRUE -o -n "$with_msvc_root"; then
+     # To allow building Windows multi-arch releases without cross-tooling
+     if test "$DISABLE_DYNLOADING" = TRUE -o \( -z "$WIN_MULTI_ARCH" -a -z "$WIN_OTHER_ARCH" \); then
+         cross_compiling="yes"
+@@ -4570,6 +4588,14 @@ find_msvc()
+     unset vctest vctoolset vcnumwithdot vcbuildnumber
+ 
+     vs_versions_to_check "$1"
++    if test -n "$with_msvc_root"; then
++        vctest="$with_msvc_root"
++        vcnumwithdot=17.14
++        vcyear=2022
++        vctoolset=v143
++        vcbuildnumber=`ls $vctest/VC/Tools/MSVC -A1r | head -1`
++        return
++    fi
+     if test "$build_os" = wsl; then
+         vswhere="$PROGRAMFILESX86"
+         if test -z "$vswhere"; then
+@@ -4650,7 +4676,7 @@ test_cl_exe()
+     PathFormat "$2"
+     PATH="$formatted_path_unix:$PATH"
+ 
+-    if ! "$CL_EXE_PATH" -? </dev/null >/dev/null 2>&1; then
++    if test -z "$with_msvc_root" && ! "$CL_EXE_PATH" -? </dev/null >/dev/null 2>&1; then
+         AC_MSG_ERROR([no compiler (cl.exe) in $2])
+     fi
+ 
+@@ -4743,7 +4769,12 @@ if test "$_os" = "WINNT"; then
+ 
+     # Find the cmake.exe in Visual Studio Extensions
+     PathFormat "$VC_PRODUCT_DIR/../Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+-    CMAKE="$formatted_path"
++    if test -n "$with_msvc_root"; then
++        # There is no Visual Studio, so use the build platform's CMake
++        CMAKE=cmake
++    else
++        CMAKE="$formatted_path"
++    fi
+ 
+     # Find the version of devenv.exe
+     PathFormat "$VC_PRODUCT_DIR/../Common7/IDE/devenv.exe"
+@@ -4911,7 +4942,7 @@ if test "$_os" = WINNT; then
+     AC_MSG_CHECKING([the dependency generation prefix (cl.exe -showIncludes)])
+     echo "#include <stdlib.h>" > conftest.c
+     SHOWINCLUDES_PREFIX=`VSLANG=1033 $CC $CFLAGS -c -showIncludes conftest.c 2>/dev/null | \
+-        grep 'stdlib\.h' | head -n1 | sed 's/ [[[:alpha:]]]:.*//'`
++        grep 'stdlib\.h' | head -n1 | sed -E 's, +([[[:alpha:]]]:|/).*,,'`
+     rm -f conftest.c conftest.obj
+     if test -z "$SHOWINCLUDES_PREFIX"; then
+         AC_MSG_ERROR([cannot determine the -showIncludes prefix])
+@@ -7288,7 +7319,7 @@ find_winsdk_version()
+             if test -n "$regvalue"; then
+                 winsdkbinsubdir="$regvalue".0
+                 winsdklibsubdir=$winsdkbinsubdir
+-                local tmppath="$winsdktest\\Include\\$winsdklibsubdir"
++                local tmppath="$winsdktest/Include/$winsdklibsubdir"
+                 PathFormat "$tmppath"
+                 local tmppath_unix=$formatted_path_unix
+                 # test exist the SDK path
+@@ -7344,7 +7375,7 @@ dnl Check for the Windows  SDK.
+ dnl =========================================
+ if test "$_os" = "WINNT"; then
+     AC_MSG_CHECKING([for Windows SDK])
+-    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER"; then
++    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER" -o -n "$with_msvc_root"; then
+         find_winsdk
+         WINDOWS_SDK_HOME=$winsdktest
+ 
+@@ -7425,7 +7456,7 @@ the  Windows SDK are installed.])
+     PathFormat "$WINDOWS_SDK_HOME"
+     WINDOWS_SDK_HOME="$formatted_path"
+     WINDOWS_SDK_HOME_unix="$formatted_path_unix"
+-    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER"; then
++    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER" -o -n "$with_msvc_root"; then
+         SOLARINC="$SOLARINC -I$WINDOWS_SDK_HOME/include -I$COMPATH/Include"
+         if test -d "$WINDOWS_SDK_HOME_unix/include/um"; then
+             SOLARINC="$SOLARINC -I$WINDOWS_SDK_HOME/include/um -I$WINDOWS_SDK_HOME/include/shared"
+@@ -11582,7 +11613,7 @@ if test "$with_system_odbc" = "yes" -o '(' "$with_system_headers" = "yes" -a "$w
+     AC_MSG_RESULT([external])
+     SYSTEM_ODBC_HEADERS=TRUE
+ 
+-    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER"; then
++    if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER" -o -n "$with_msvc_root"; then
+         save_CPPFLAGS=$CPPFLAGS
+         find_winsdk
+         PathFormat "$winsdktest"
+@@ -12669,7 +12700,11 @@ if test "$_os" = "WINNT"; then
+     esac
+ 
+     AC_MSG_CHECKING([for the MSVC assembler ($assembler)])
+-    if test -f "$MSVC_HOST_PATH/$assembler"; then
++    if test -n "$with_msvc_root"; then
++        # Can't run the .exe directly: use a wrapper or replacement of that name on the PATH
++        ML_EXE=$assembler
++        AC_MSG_RESULT([$ML_EXE])
++    elif test -f "$MSVC_HOST_PATH/$assembler"; then
+         ML_EXE=`win_short_path_for_make "$MSVC_HOST_PATH/$assembler"`
+         AC_MSG_RESULT([$ML_EXE])
+     else
+@@ -15858,7 +15893,7 @@ AC_SUBST(PARALLELISM)
+ # Set up ILIB for MSVC build
+ #
+ ILIB1=
+-if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER"; then
++if test "$build_os" = "cygwin" -o "$build_os" = "wsl" -o -n "$WSL_ONLY_AS_HELPER" -o -n "$with_msvc_root"; then
+     ILIB="."
+     if test -n "$JAVA_HOME"; then
+         ILIB="$ILIB;$JAVA_HOME/lib"
+@@ -16317,7 +16352,7 @@ AC_MSG_NOTICE([setting up the build environment variables...])
+ 
+ AC_SUBST(COMPATH)
+ 
+-if test "$build_os" = "cygwin" -o "$build_os" = wsl -o -n "$WSL_ONLY_AS_HELPER"; then
++if test "$build_os" = "cygwin" -o "$build_os" = wsl -o -n "$WSL_ONLY_AS_HELPER" -o -n "$with_msvc_root"; then
+     if test -d "$COMPATH_unix/atlmfc/lib/spectre"; then
+         ATL_LIB="$COMPATH/atlmfc/lib/spectre"
+         ATL_INCLUDE="$COMPATH/atlmfc/include"
+-- 
+2.53.0
+

@@ -1,0 +1,32 @@
+From ede6d58e3e96e5d2b528312c1512b4daeef852f5 Mon Sep 17 00:00:00 2001
+From: windows-nano-demos <builder@localhost>
+Date: Fri, 25 Dec 2026 10:00:29 -0500
+Subject: [PATCH 15/27] pdfium: load gdi32.dll on first use
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ external/pdfium/Library_pdfium.mk | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/external/pdfium/Library_pdfium.mk b/external/pdfium/Library_pdfium.mk
+index 547f050f325..64c58dbc337 100644
+--- a/external/pdfium/Library_pdfium.mk
++++ b/external/pdfium/Library_pdfium.mk
+@@ -694,6 +694,14 @@ $(eval $(call gb_Library_use_system_win32_libs,pdfium,\
+     gdi32 \
+ ))
+ 
++# Only the code that draws to a GDI device needs gdi32.dll. Windows Nano Server's lacks some of the functions it uses,
++# which would keep the library from loading.
++ifeq ($(COM),MSC)
++$(eval $(call gb_Library_add_libs,pdfium,\
++    Delayimp.lib /DELAYLOAD:gdi32.dll \
++))
++endif
++
+ $(eval $(call gb_Library_add_defs,pdfium,\
+     -DWIN32 \
+ ))
+-- 
+2.53.0
+

@@ -1,6 +1,6 @@
 # 0007. Separate tool-version bumps from base-image refreshes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-04
 - Deciders: Justin Dearing
 - Related: [Patch Tuesday plan](../../plans/patch-tuesday-image-refresh.md), [`.claude/agents/windows-deps-updater.md`](../../.claude/agents/windows-deps-updater.md), [0004](0004-rebuild-all-images-on-base-image-digest-change.md)

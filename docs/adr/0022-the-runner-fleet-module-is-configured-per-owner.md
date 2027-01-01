@@ -1,6 +1,7 @@
 # 0022. The runner fleet module is configured per owner
 
-- Status: Proposed
+- Status: Accepted
+- Amended by: [0023](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md), as to where the module lives
 - Superseded in part by [0023](0023-the-runner-fleet-module-lives-in-kothar-hq-windows-runner-fleet.md): the module, its README, its schema and the compose files moved to kothar-hq/windows-runner-fleet.
 - Date: 2026-12-10
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0015](0015-runner-fleet-and-artifact-cache-run-under-docker-compose.md), [0021](0021-runners-check-free-disk-space-before-every-job.md), [module README](https://github.com/kothar-hq/windows-runner-fleet/blob/main/README.md)

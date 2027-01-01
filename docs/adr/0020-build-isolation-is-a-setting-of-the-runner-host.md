@@ -1,6 +1,6 @@
 # 0020. Build isolation is a setting of the runner host
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-11
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md), [`build-windows-image.yml`](../../.github/workflows/build-windows-image.yml)
 

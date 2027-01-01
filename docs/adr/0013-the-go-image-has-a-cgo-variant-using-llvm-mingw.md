@@ -1,6 +1,6 @@
 # 0013. The Go image has a cgo variant using llvm-mingw
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-05
 - Deciders: Justin Dearing
 - Related: [Go cgo plan](../../plans/go-cgo.md), [0005](0005-tagging-scheme-for-windows-images.md), [0006](0006-publish-to-docker-hub-only-from-main-via-scheduled-workflow.md), [0008](0008-images-take-windows-version-defaulting-to-2025-built-as-a-matrix.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md)

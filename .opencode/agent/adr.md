@@ -1,5 +1,5 @@
 ---
-description: "Writes and maintains Architecture Decision Records under docs/adr/ in MADR style, and keeps the docs/adr/README.md index current. Use when a plan names an ADR, when a hard-to-reverse choice is made (base images, tagging, CI runners, publishing), or when asked to record, supersede, or deprecate a decision."
+description: "Writes and maintains Architecture Decision Records under docs/adr/ in MADR style, and keeps the docs/adr/README.md index current. Use when a plan names an ADR, when a hard-to-reverse choice is made (base images, tagging, CI runners, publishing), or when asked to record, supersede, or amend a decision."
 mode: subagent
 permission:
   read: allow

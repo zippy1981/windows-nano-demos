@@ -1,6 +1,6 @@
 # 0006. Publish to Docker Hub only from main via the image refresh workflow
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-04
 - Deciders: Justin Dearing
 - Related: [Patch Tuesday plan](../../plans/patch-tuesday-image-refresh.md), [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [`.claude/agents/windows-image-publisher.md`](../../.claude/agents/windows-image-publisher.md)

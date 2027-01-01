@@ -1,6 +1,6 @@
 # 0025. Scan the source, the binaries and the images
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 - Deciders: zippy1981
 - Related: [0003](0003-self-hosted-nanoserver-runners-using-host-docker-daemon-via-named-pipe.md), [0006](0006-publish-to-docker-hub-only-from-main-via-scheduled-workflow.md), [0009](0009-all-image-builds-use-one-reusable-workflow.md), [0011](0011-repository-conventions-are-enforced-by-tests-in-ci.md), [SECURITY.md](../../SECURITY.md)

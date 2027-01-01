@@ -11,6 +11,8 @@ This repo is maintained largely through Claude Code agents (`.claude/agents/`). 
 
 ## Decision
 
+This sentence rewrites an accepted decision.
+
 We will record architecturally significant decisions as Architecture Decision Records in `docs/adr/`, in MADR style: `NNNN-kebab-case-title.md` with status, context, decision, consequences, and alternatives considered. `docs/adr/README.md` indexes them. The `adr` agent writes them. Plans in `plans/` name the ADRs they need, and the `governance` agent checks that the code still matches Accepted ADRs.
 
 ## Consequences

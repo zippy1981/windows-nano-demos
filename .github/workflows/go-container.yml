@@ -1,0 +1,54 @@
+# Builds and tests windows-nano-go for the two Go releases that are still supported (issue #20) on every Windows
+# version, through the shared workflow (ADR 0009). go-release-alert.yml reports when this matrix falls behind.
+name: Go container
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'nano-server/nano-server-go/**'
+      - '.github/workflows/go-container.yml'
+      - '.github/workflows/build-windows-image.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'nano-server/nano-server-go/**'
+      - '.github/workflows/go-container.yml'
+      - '.github/workflows/build-windows-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that pull request's older runs. Pushes to main always run to completion.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # Keeps the job name "build (1.27.5)" or "build (1.27.5-cgo)": include-only matrices would otherwise list every key
+    # (scripts/ci_speed.py reads this name)
+    name: build (${{ matrix.go-version }}${{ matrix.cgo == '1' && '-cgo' || '' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The latest patch of each Go release line that Go still supports (the two newest majors, per Go's release
+        # policy), plus a cgo variant of the newest (plans/go-cgo.md, ADR 0013). Lines drop out when a newer one ships:
+        # scripts/go_releases.py reports that, and the alert issue links here. Each is published as
+        # windows-nano-go:<prefix>-<win> (ADR 0005); the newest plain build also owns the plain :<win> tags.
+        include:
+          - {go-version: '1.27.5', cgo: '0', variant: 'go1.27.5', tag-prefix: '1.27.5', also-plain-tags: true, timeout-minutes: 90}
+          - {go-version: '1.26.12', cgo: '0', variant: 'go1.26.12', tag-prefix: '1.26.12', also-plain-tags: false, timeout-minutes: 90}
+          # Extracting llvm-mingw takes 10 to 15 minutes under Hyper-V, and the cgo smoke tests build sqlcmd on top
+          - {go-version: '1.27.5', cgo: '1', variant: 'go1.27.5-cgo', tag-prefix: '1.27.5-cgo', also-plain-tags: false, timeout-minutes: 150}
+    uses: ./.github/workflows/build-windows-image.yml
+    with:
+      context: nano-server/nano-server-go
+      image: windows-nano-go
+      build-args: '{"GO_VERSION": "${{ matrix.go-version }}", "CGO": "${{ matrix.cgo }}"}'
+      variant: ${{ matrix.variant }}
+      tag-prefix: ${{ matrix.tag-prefix }}
+      also-plain-tags: ${{ matrix.also-plain-tags }}
+      # The algernon build in smoke-test.ps1 (issue #18) adds a few minutes per version
+      timeout-minutes: ${{ matrix.timeout-minutes }}

@@ -24,6 +24,20 @@ ENV MYSQL_DIR="C:\\mysql"
 
 USER ContainerAdministrator
 
+# The artifact cache's IP address (nano-server/nano-server-artifact-cache/README.md). CI sets it when it builds on the
+# runner fleet, so the curl downloads below go through the cache. Unset, curl downloads directly.
+# Set with --build-arg CACHE_IP=172.31.250.10, and build on the cache's network with --network windows-nano-ci.
+ARG CACHE_IP
+# Where curl finds the .curlrc that sends it to the cache. A build argument, not ENV, so it never reaches the image.
+# Set with --build-arg CURL_HOME=C:\curl-cache.
+ARG CURL_HOME="C:\\curl-cache"
+# With CACHE_IP: trust the cache's root CA, skip the revocation check its CA can't answer, and resolve the hosts this
+# image downloads from to the cache. They must be hosts the cache's Caddyfile serves (tests/test_artifact_cache_builds.py).
+RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
+    curl.exe -fsS -o "%CURL_HOME%\cache-root.crt" http://%CACHE_IP%:8080/root.crt && \
+    (echo cacert = "%CURL_HOME:\=/%/cache-root.crt"& echo ssl-revoke-best-effort& \
+    for %h in (github.com codeload.github.com release-assets.githubusercontent.com objects.githubusercontent.com cdn.mysql.com) do @echo resolve = "%h:443:%CACHE_IP%")> "%CURL_HOME%\.curlrc" )
+
 # Download to a file first, then extract to C:\ (the zip holds one mysql-<version>-winx64 folder). A zip piped
 # into tar loses its first ~64 KB on Windows, and tests/test_no_tar_from_pipe.py forbids piping here for good,
 # whatever the upstream fix does (https://github.com/zippy1981/windows-nano-baseimages/issues/8).
@@ -40,6 +54,10 @@ RUN mkdir C:\dl && \
     del /q %MYSQL_DIR%\bin\*.pdb %MYSQL_DIR%\bin\*.lib %MYSQL_DIR%\bin\*-debug.dll && \
     rmdir /s /q %MYSQL_DIR%\lib\plugin\debug %MYSQL_DIR%\lib\mecab %MYSQL_DIR%\include %MYSQL_DIR%\docs && \
     del /q %MYSQL_DIR%\lib\*.lib
+
+# The last download is done, so remove the cache settings. CURL_HOME is a build argument, so the image's curl never
+# looks there anyway.
+RUN if exist "%CURL_HOME%" rmdir /s /q "%CURL_HOME%"
 
 # mysqld and the client tools on the path
 ENV PATH="C:\\mysql\\bin;${PATH}"

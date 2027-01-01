@@ -1,0 +1,54 @@
+# windows-nano-demos' runner fleet: the configuration the RunnerFleet module reads (the schema is in
+# kothar-hq/windows-runner-fleet's README). It reproduces what the fleet scripts did before the module was made generic: five
+# repository runners named <COMPUTERNAME>-nano, -nano2 ... -nano5, the artifact cache on 172.31.250.0/24, and
+# <COMPUTERNAME>-base1, -base2 for windows-nano-baseimages. The wrapper scripts next to it load it by default.
+# Never put a token here: the module gets one with the gh CLI each time it starts runners, and rejects a Token key.
+# SchemaVersion names the configuration schema this file is written for. RunnerFleet 0.3.0 and later refuse a file without it.
+@{
+    SchemaVersion = 1
+    GitHub      = @{
+        Scope      = 'Repo'
+        Owner      = 'zippy1981'
+        Repository = 'windows-nano-demos'
+    }
+    # Every compose project and container the module starts, scales or stops starts with this.
+    Prefix      = 'windows-nano-'
+    Project     = 'windows-nano-ci'
+    Runner      = @{
+        # The image the image refresh publishes from main: PowerShell's LTS line (-pwshlts), the job-started disk hook
+        # and its low-disk warning, and RUNNER_COUNT. docker pull it before Start-RunnerFleet, which never pulls.
+        Image         = 'docker.io/zippy1981/windows-nano-gh-runner:2022'
+        Count         = 5
+        NameFormat    = '{ComputerName}-nano{N}'
+        OmitNumberOne = $true
+        Labels        = @('nanoserver', 'docker')
+    }
+    Network     = @{
+        Name    = 'windows-nano-ci'
+        Subnet  = '172.31.250.0/24'
+        Gateway = '172.31.250.1'
+    }
+    # The cache image is published from kothar-hq/windows-runner-fleet-images (ADR 0023's images); it is pulled, not built here.
+    Cache       = @{
+        Enabled = $true
+        Image   = 'docker.io/zippy1981/windows-nano-artifact-cache:2025'
+        Ip      = '172.31.250.10'
+        Root    = 'C:\ProgramData\windows-nano-demos\artifact-cache'
+    }
+    Disk        = @{
+        MinFreeGB = 20
+    }
+    Compose     = @{
+        Directory = '{LocalAppData}\windows-nano-demos\docker-compose'
+    }
+    # The runners started by hand with run-runner.ps1 before the fleet (ADR 0015), for Stop-ActionRunner.
+    HandStarted = @{
+        NamePattern  = '{ComputerName}-nano*'
+        ImagePattern = '*windows-nano-gh-runner*'
+    }
+    RepoRunners = @{
+        NamePrefixes = @{
+            'windows-nano-baseimages' = '{ComputerName}-base'
+        }
+    }
+}

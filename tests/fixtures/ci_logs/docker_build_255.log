@@ -1,0 +1,37 @@
+Sending build context to Docker daemon  13.31kB
+
+Step 1/18 : ARG WINDOWS_VERSION=2025
+Step 2/18 : ARG BASE_IMAGE=zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}
+Step 3/18 : FROM zippy1981/nanoserver-base:ltsc${WINDOWS_VERSION}-pwsh AS fetch
+ltsc2022-pwsh: Pulling from zippy1981/nanoserver-base
+9f492402d9d8: Pulling fs layer
+9f492402d9d8: Verifying Checksum
+9f492402d9d8: Pull complete
+Digest: sha256:7d3ec966e8f22cd576d47c5191deb5dc1fdc26694ca2bd9a418b61042c3e5e69
+Status: Downloaded newer image for zippy1981/nanoserver-base:ltsc2022-pwsh
+ ---> 638f455c68c4
+Step 4/18 : USER ContainerAdministrator
+ ---> Running in f9a5995d8e51
+ ---> Removed intermediate container f9a5995d8e51
+ ---> 5b48766daad5
+Step 5/18 : SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+ ---> Running in 5e92d17726e7
+ ---> Removed intermediate container 5e92d17726e7
+ ---> 814757fa6010
+Step 6/18 : ARG PANDOC_VERSION=3.14
+ ---> Running in c3cd52d90185
+ ---> Removed intermediate container c3cd52d90185
+ ---> 24771131e864
+Step 7/18 : ARG PANDOC_SHA256=0144B96E8C7B023FD382EC5EF5BDC475E873F1019D6FA72502492DF2C9A94A3B
+ ---> Running in ff16926be652
+ ---> Removed intermediate container ff16926be652
+ ---> b6045fa6d118
+Step 8/18 : RUN $zip = 'C:\pandoc.zip';     curl.exe -fsSLo $zip ('https://github.com/jgm/pandoc/releases/download/' + $env:PANDOC_VERSION + '/pandoc-' + $env:PANDOC_VERSION + '-windows-x86_64.zip');     if ($LASTEXITCODE) { throw ('pandoc download failed: ' + $LASTEXITCODE) };     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:PANDOC_SHA256) { throw 'pandoc zip has the wrong SHA-256' };     Expand-Archive -Path $zip -DestinationPath C:\unpacked;     Move-Item ('C:\unpacked\pandoc-' + $env:PANDOC_VERSION) C:\pandoc;     Get-ChildItem C:\pandoc | Format-Table -AutoSize Length, Name
+ ---> Running in 9e399205c08d
+The command 'pwsh -NoProfile -Command $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $zip = 'C:\pandoc.zip';     curl.exe -fsSLo $zip ('https://github.com/jgm/pandoc/releases/download/' + $env:PANDOC_VERSION + '/pandoc-' + $env:PANDOC_VERSION + '-windows-x86_64.zip');     if ($LASTEXITCODE) { throw ('pandoc download failed: ' + $LASTEXITCODE) };     if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:PANDOC_SHA256) { throw 'pandoc zip has the wrong SHA-256' };     Expand-Archive -Path $zip -DestinationPath C:\unpacked;     Move-Item ('C:\unpacked\pandoc-' + $env:PANDOC_VERSION) C:\pandoc;     Get-ChildItem C:\pandoc | Format-Table -AutoSize Length, Name' returned a non-zero code: 255
+^[[31;1mException: ^[[0mC:\actions-runner\_work\_temp\9005dcb1-8128-47e8-b5e6-992d40f1fe9f.ps1:12^[[0m
+^[[31;1m^[[0m^[[36;1mLine |^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m  12 | ^[[0m if ($LASTEXITCODE) { ^[[36;1mthrow "docker build failed: $LASTEXITCODE"^[[0m }^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m^[[0m^[[36;1m^[[0m^[[36;1m     | ^[[31;1m                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^[[0m
+^[[31;1m^[[0m^[[36;1m^[[36;1m^[[0m^[[36;1m^[[0m^[[36;1m^[[31;1m^[[31;1m^[[36;1m     | ^[[31;1mdocker build failed: 255^[[0m
+##[error]Process completed with exit code 1.

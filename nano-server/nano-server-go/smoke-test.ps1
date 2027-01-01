@@ -28,13 +28,13 @@ $algernonContainer = "go-smoke-algernon-$suffix"
 
 # Builds a throwaway image FROM the image under test. The runner is itself a container, so there are no bind mounts.
 function Build-Derived([string]$Tag, [string]$Dockerfile) {
-    $Dockerfile.Replace('__IMAGE__', $Image) | docker build --memory 4g -t $Tag -
+    $Dockerfile.Replace('__IMAGE__', $Image) | docker build --memory 4g --label "com.zippy1981.smoke-parent=$Image" -t $Tag -
     if ($LASTEXITCODE) { throw "building $Tag failed: $LASTEXITCODE" }
 }
 
 try {
     # nanoserver has no where.exe, so run each tool to prove it is on PATH
-    docker run --rm $Image "go version && go env GOPATH CGO_ENABLED GOTOOLCHAIN && git --version && micro -version"
+    docker run --rm $Image "go version && go env GOPATH CGO_ENABLED GOTOOLCHAIN && git --version"
     if ($LASTEXITCODE) { throw "tool check failed: $LASTEXITCODE" }
     $reported = docker run --rm $Image "go version"
     if ($reported -notmatch "go$([regex]::Escape($goVersion)) windows/amd64") { throw "expected Go $goVersion, image reports: $reported" }

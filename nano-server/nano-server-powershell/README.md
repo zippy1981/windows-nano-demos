@@ -7,11 +7,11 @@ It contains:
 - PowerShell 7 from the base image, [`zippy1981/nanoserver-base`](https://github.com/zippy1981/windows-nano-baseimages/tree/main/images/nanoserver-base)'s `-pwsh` tag (ADR 0017). The smoke test requires 7.4 or later. The base also has bsdtar, `jq`, Microsoft Edit and the Visual C++ runtime.
 - MinGit 2.56.0.4 (in `C:\Program Files\MinGit`, with `cmd` on the path)
 - These modules from the PowerShell Gallery, installed for all users in `C:\Program Files\PowerShell\Modules`:
-  - Pester 6.2.0
+  - Pester 6.3.0
   - PSScriptAnalyzer 1.25.0
-  - Microsoft.PowerShell.PlatyPS 1.0.3
+  - Microsoft.PowerShell.PlatyPS 1.0.4
   - PSReadLine 2.4.5
-  - Microsoft.PowerShell.PSResourceGet 1.2.0
+  - Microsoft.PowerShell.PSResourceGet 1.3.1
 
 All versions are pinned in the `ENV` block at the top of the `Dockerfile`.
 

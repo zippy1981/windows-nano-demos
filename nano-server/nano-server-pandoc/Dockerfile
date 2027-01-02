@@ -34,10 +34,10 @@ SHELL ["pwsh", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $Prog
 
 # The pandoc version, from https://github.com/jgm/pandoc/releases. Set with --build-arg PANDOC_VERSION=<version>.
 # scripts/check_versions.py compares it with the newest release; bump PANDOC_SHA256 together with it.
-ARG PANDOC_VERSION=3.14
+ARG PANDOC_VERSION=3.15
 # The SHA-256 of pandoc-<PANDOC_VERSION>-windows-x86_64.zip, as shown on the release's asset (its digest).
 # Set with --build-arg PANDOC_SHA256=<hash>.
-ARG PANDOC_SHA256=0144B96E8C7B023FD382EC5EF5BDC475E873F1019D6FA72502492DF2C9A94A3B
+ARG PANDOC_SHA256=E2A4EF90759932B574F4E4AFCF624B7F8B9B14CBBA8744E86266A9096D351247
 
 # Download to a file, check the hash, then unpack. Never pipe a download into an extractor: on Windows
 # libarchive silently drops the first ~64 KB of a zip read from a pipe.
@@ -52,7 +52,7 @@ RUN $zip = 'C:\pandoc.zip'; \
 
 FROM ${BASE_IMAGE}
 
-ARG PANDOC_VERSION=3.14
+ARG PANDOC_VERSION=3.15
 
 COPY --from=fetch ["C:/pandoc", "C:/Program Files/pandoc"]
 

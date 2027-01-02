@@ -32,10 +32,16 @@
       "usedBy": ["nano-server/nano-server-powershell", "nano-server/nano-server-php", "nano-server/nano-server-rust", "nano-server/nano-server-go"]
     },
     {
+      "name": "llvm-mingw-20261215",
+      "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip",
+      "sha256": "3A8A99A53BA23F48E8F9C41214E3170A97AEB1B0B7D9DD2EB4E2C514669A2797",
+      "usedBy": ["nano-server/nano-server-antiword"]
+    },
+    {
       "name": "llvm-mingw-20261104",
       "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip",
       "sha256": "552191B5754C49A5A20723276A6FC56541EA1922C4C50B7B669022333FC1B40F",
-      "usedBy": ["nano-server/nano-server-antiword", "nano-server/nano-server-go"]
+      "usedBy": ["nano-server/nano-server-go"]
     },
     {
       "name": "node-26.15.1",

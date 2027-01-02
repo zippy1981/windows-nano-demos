@@ -25,11 +25,11 @@ ARG ANTIWORD_VERSION=0.37
 # Set with --build-arg ANTIWORD_SHA256=<hash> when changing ANTIWORD_VERSION.
 ARG ANTIWORD_SHA256=4415e79d9f4c8d282a1cffbdaffe7ec0178982b9608e79bfd18561234a43e0cc
 # The llvm-mingw release (a date) used as the C compiler, from github.com/mstorsjo/llvm-mingw/releases.
-# Set with --build-arg LLVM_MINGW_VERSION=20261104 (the SHA-256 below is for that release only).
-ARG LLVM_MINGW_VERSION=20261104
+# Set with --build-arg LLVM_MINGW_VERSION=20261215 (the SHA-256 below is for that release only).
+ARG LLVM_MINGW_VERSION=20261215
 # SHA-256 of llvm-mingw-${LLVM_MINGW_VERSION}-ucrt-x86_64.zip. The build fails if the download differs.
 # Set with --build-arg LLVM_MINGW_SHA256=<hash> when changing LLVM_MINGW_VERSION.
-ARG LLVM_MINGW_SHA256=552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f
+ARG LLVM_MINGW_SHA256=3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
 
 # The C files that make up the Windows (Cygwin/MinGW) build of antiword, from Makefile.cygming.
 ENV ANTIWORD_SOURCES="main_u.c asc85enc.c blocklist.c chartrans.c datalist.c depot.c dib2eps.c doclist.c fail.c finddata.c findtext.c fmt_text.c fontlist.c fonts.c fonts_u.c hdrftrlist.c imgexam.c imgtrans.c jpeg2eps.c listlist.c misc.c notes.c options.c out2window.c output.c pdf.c pictlist.c png2eps.c postscript.c prop0.c prop2.c prop6.c prop8.c properties.c propmod.c rowlist.c sectlist.c stylelist.c stylesheet.c summary.c tabstop.c text.c unix.c utf8.c word2text.c worddos.c wordlib.c wordmac.c wordole.c wordwin.c xmalloc.c xml.c"

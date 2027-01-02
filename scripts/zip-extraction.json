@@ -50,9 +50,9 @@
       "usedBy": ["nano-server/nano-server-php"]
     },
     {
-      "name": "pandoc-3.14",
-      "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip",
-      "sha256": "0144B96E8C7B023FD382EC5EF5BDC475E873F1019D6FA72502492DF2C9A94A3B",
+      "name": "pandoc-3.15",
+      "url": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip",
+      "sha256": "E2A4EF90759932B574F4E4AFCF624B7F8B9B14CBBA8744E86266A9096D351247",
       "usedBy": ["nano-server/nano-server-pandoc"]
     },
     {

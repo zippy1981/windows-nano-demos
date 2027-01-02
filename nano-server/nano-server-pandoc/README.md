@@ -20,7 +20,7 @@ The default command is `pandoc --version`. The entry point is `cmd /S /C`, so an
 build.cmd
 ```
 
-Set `WINDOWS_VERSION` to 2019, 2022 or 2025, and `BASE_IMAGE` to override the base image. Set `PANDOC_VERSION` to override the version (default `3.14`). The download is checked against `PANDOC_SHA256` in a Server Core build stage, so when you change the version, pass the new release's SHA-256 too (`PANDOC_SHA256`, shown as the digest on the release's zip asset).
+Set `WINDOWS_VERSION` to 2019, 2022 or 2025, and `BASE_IMAGE` to override the base image. Set `PANDOC_VERSION` to override the version (default `3.15`). The download is checked against `PANDOC_SHA256` in a Server Core build stage, so when you change the version, pass the new release's SHA-256 too (`PANDOC_SHA256`, shown as the digest on the release's zip asset).
 
 ## What is installed
 

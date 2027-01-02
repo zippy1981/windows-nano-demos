@@ -18,8 +18,8 @@ FROM ${BASE_IMAGE}
 # and the Windows SDK, which come from the Visual Studio Build Tools installer, and that can't run
 # on nanoserver. The gnu toolchain ships its own self-contained mingw linker (the rust-mingw component).
 ENV \
-    RUSTUP_VERSION=1.29.3 \
-    RUST_VERSION=1.99.1 \
+    RUSTUP_VERSION=1.29.4 \
+    RUST_VERSION=1.101.0 \
     RUST_HOST=x86_64-pc-windows-gnu \
     RUSTUP_HOME="C:\\rust\\rustup" \
     CARGO_HOME="C:\\rust\\cargo" \

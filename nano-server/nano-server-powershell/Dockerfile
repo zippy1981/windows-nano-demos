@@ -19,11 +19,11 @@ ENV \
     MINGIT_VERSION=2.56.1.2 \
     MINGIT_TAG=v2.56.1.windows.2 \
     MINGIT_DIR="C:\\Program Files\\MinGit" \
-    PESTER_VERSION=6.2.0 \
+    PESTER_VERSION=6.3.0 \
     PSSCRIPTANALYZER_VERSION=1.25.0 \
-    PLATYPS_VERSION=1.0.3 \
+    PLATYPS_VERSION=1.0.4 \
     PSREADLINE_VERSION=2.4.5 \
-    PSRESOURCEGET_VERSION=1.2.0
+    PSRESOURCEGET_VERSION=1.3.1
 
 # Any DLLs build.cmd staged from the host. Currently only the .gitignore placeholder.
 COPY system32\\* C:\\windows\\system32\\

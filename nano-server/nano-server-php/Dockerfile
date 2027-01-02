@@ -18,9 +18,9 @@ FROM ${BASE_IMAGE}
 
 # Pinned versions
 ENV \
-    NODE_VERSION=26.15.0 \
-    NPM_VERSION=12.2.2 \
-    PHP_VERSION=8.5.13 \
+    NODE_VERSION=26.15.1 \
+    NPM_VERSION=12.2.3 \
+    PHP_VERSION=8.5.14 \
     PHP_VS_VERSION=17
 
 # Install locations derived from the versions above.
@@ -55,7 +55,7 @@ RUN mkdir "%NODE_DIRECTORY%" && \
 # Download to a file first: piping the zip into tar silently skips entries (it dropped brotlicommon.dll, which
 # php_curl.dll needs). That stays forbidden here even after the upstream fix lands
 # (https://github.com/zippy1981/windows-nano-baseimages/issues/8, tests/test_no_tar_from_pipe.py).
-# The PostgreSQL extensions are deleted with the libpq.dll they load: PHP 8.5.13 still bundles libpq 16.15, which has
+# The PostgreSQL extensions are deleted with the libpq.dll they load: PHP 8.5.13 bundled libpq 16.15, which has
 # known vulnerabilities, and this image never enables them. Restore them once PHP ships a fixed libpq (#145).
 # scripts/binary_pins.py drops the same files before the binary scan.
 # The last command fails the build if any of the enabled extensions doesn't load

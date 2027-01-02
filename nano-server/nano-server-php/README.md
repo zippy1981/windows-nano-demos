@@ -10,9 +10,9 @@ Available at <https://hub.docker.com/repository/docker/zippy1981/windows-nano-ph
 
 | Component | Version |
 | --- | --- |
-| PHP (NTS x64, vs17) | 8.5.13 |
-| Node.js (LTS) | 26.15.0 |
-| npm | 12.2.2 |
+| PHP (NTS x64, vs17) | 8.5.14 |
+| Node.js (LTS) | 26.15.1 |
+| npm | 12.2.3 |
 | Composer | latest at build time |
 
 The PHP build enables the `curl`, `fileinfo`, `openssl` and `zip` extensions. The image is built on [`zippy1981/nanoserver-base`](https://github.com/zippy1981/windows-nano-baseimages/tree/main/images/nanoserver-base), which ships the Visual C++ runtime DLLs PHP needs, as well as bsdtar, `jq` and Microsoft Edit (ADR 0017).

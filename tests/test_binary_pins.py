@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import urllib.error
 import urllib.parse
 import zipfile
@@ -214,12 +215,13 @@ def test_fetch_clears_an_earlier_download(tmp_path: Path) -> None:
 def test_removed_files_are_the_ones_the_dockerfile_deletes(name: str) -> None:
     """The scan drops these files; if the Dockerfile stops deleting one, the scan would miss what the image ships."""
     tool = bp.TOOLS[name]
-    deletes = [
-        line for line in (bp.REPO_ROOT / tool.dockerfile).read_text(encoding="utf-8").splitlines() if "del " in line
-    ]
+    lines = (bp.REPO_ROOT / tool.dockerfile).read_text(encoding="utf-8").splitlines()
+    deletes = [line for line in lines if re.search(r"\b(del|rmdir) ", line) and not line.lstrip().startswith("#")]
     for path in tool.removed:
-        windows_path = path.replace("/", "\\")
-        assert any(windows_path in line for line in deletes), f"{tool.dockerfile} doesn't delete {windows_path}"
+        # The Dockerfile deletes from inside the archive's versioned top folder, so its commands don't name that folder
+        windows_path = re.sub(r"^[^/]*\{version\}[^/]*/", "", path).replace("/", "\\")
+        whole_name = re.compile(rf"(?<![\w*]){re.escape(windows_path)}(?![\w*\\])")
+        assert any(whole_name.search(line) for line in deletes), f"{tool.dockerfile} doesn't delete {windows_path}"
 
 
 def php_fetch_setup(tmp_path: Path, files: dict[str, bytes]) -> tuple[Path, bytes]:
@@ -238,6 +240,18 @@ def test_fetch_drops_the_files_the_dockerfile_deletes(tmp_path: Path) -> None:
     assert (files / "php.exe").is_file()
     assert not (files / "libpq.dll").exists()
     assert not (files / "ext" / "php_pgsql.dll").exists()
+
+
+def test_fetch_drops_folders_and_globs_the_dockerfile_deletes(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    write_dockerfile(root, bp.TOOLS["llvm-mingw"], "ARG LLVM_MINGW_VERSION=20261104\n")
+    top = "llvm-mingw-20261104-ucrt-x86_64"
+    kept, dropped = f"{top}/bin/clang.exe", f"{top}/bin/libpython3.14.dll"
+    body = make_zip({kept: b"MZ", dropped: b"MZ", f"{top}/python/bin/python3.exe": b"MZ"})
+    files = Path(str(bp.fetch("llvm-mingw", tmp_path / "out", root, opener=opener_for(body))["path"]))
+    assert (files / kept).is_file()
+    assert not (files / dropped).exists()
+    assert not (files / top / "python").exists()
 
 
 def test_fetch_fails_when_a_removed_file_is_missing(tmp_path: Path) -> None:

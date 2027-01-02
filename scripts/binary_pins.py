@@ -53,7 +53,8 @@ class Tool:
     sha256_pin: str = ""
     # PHP_VERSION=8.5.12-1: the part after the dash is the build number, not part of the version NVD knows
     version_split: str = ""
-    # Paths inside the archive that the Dockerfile deletes after unpacking, so the scan sees what the image ships
+    # Files and folders inside the archive that the Dockerfile deletes after unpacking, so the scan sees what the image
+    # ships. {version} is filled in, and a name may be a glob.
     removed: tuple[str, ...] = ()
 
 
@@ -118,6 +119,11 @@ TOOLS: dict[str, Tool] = {
             "LLVM_MINGW_VERSION",
             "https://github.com/mstorsjo/llvm-mingw/releases/download/{version}/llvm-mingw-{version}-ucrt-x86_64.zip",
             "llvm-mingw.zip",
+            # Python is there for lldb. The Go image deletes it, and the antiword image only builds with llvm-mingw.
+            removed=(
+                "llvm-mingw-{version}-ucrt-x86_64/python",
+                "llvm-mingw-{version}-ucrt-x86_64/bin/libpython*",
+            ),
         ),
         Tool(
             "helix",
@@ -258,11 +264,16 @@ def fetch(name: str, out: Path, root: Path = REPO_ROOT, **download_args) -> dict
             f"SHA-256 mismatch for {resolved.url}: {resolved.dockerfile} pins {resolved.sha256_pin}, got {sha256}"
         )
     unpack(archive, files)
-    for path in TOOLS[name].removed:
-        target = files / path
-        if not target.is_file():
+    for pattern in TOOLS[name].removed:
+        path = pattern.format(version=resolved.version)
+        targets = list(files.glob(path))
+        if not targets:
             raise ValueError(f"{resolved.url} has no {path}, which {resolved.dockerfile} deletes; update `removed`")
-        target.unlink()
+        for target in targets:
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
     return {
         "tool": name,
         "version": resolved.version,

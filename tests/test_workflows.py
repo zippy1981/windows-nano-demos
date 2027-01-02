@@ -525,3 +525,16 @@ class TestImageScan:
         text = (WORKFLOWS_DIR / "scan-images.yml").read_text(encoding="utf-8")
         assert "github.event_name == 'pull_request' && 'none' || 'high'" in text
         assert "Informational on pull requests" in text, "the summary must say a pull request's run only reports"
+
+
+@pytest.mark.parametrize("path", sorted(WORKFLOWS_DIR.glob("*.yml")), ids=lambda p: p.name)
+def test_cleanup_checks_a_containers_own_image(path) -> None:
+    """Docker's ancestor filter also matches containers of images built on top of the named one. In
+    windows-runner-fleet-images a cleanup that trusted the filter alone removed the live runners."""
+    text = path.read_text(encoding="utf-8")
+    filters = re.findall(r'--filter\s+"?ancestor=', text)
+    checked = re.findall(
+        r'--filter\s+"?ancestor=[^\n]*\|\s*Where-Object \{ \(docker inspect \$_ --format \'\{\{\.Config\.Image\}\}\'\) -eq',
+        text,
+    )
+    assert len(checked) == len(filters), f"{path.name}: compare .Config.Image before removing what ancestor= finds"

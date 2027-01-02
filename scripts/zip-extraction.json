@@ -38,14 +38,14 @@
       "usedBy": ["nano-server/nano-server-antiword", "nano-server/nano-server-go"]
     },
     {
-      "name": "node-26.15.0",
-      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip",
+      "name": "node-26.15.1",
+      "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
       "sha256": null,
       "usedBy": ["nano-server/nano-server-php"]
     },
     {
-      "name": "php-8.5.13",
-      "url": "https://windows.php.net/downloads/releases/archives/php-8.5.13-nts-Win32-vs17-x64.zip",
+      "name": "php-8.5.14",
+      "url": "https://windows.php.net/downloads/releases/archives/php-8.5.14-nts-Win32-vs17-x64.zip",
       "sha256": null,
       "usedBy": ["nano-server/nano-server-php"]
     },
